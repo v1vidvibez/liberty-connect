@@ -1,0 +1,10 @@
+﻿node_modules/
+dist/
+out/
+release/
+*.log
+.env*
+coverage/
+playwright-report/
+test-results/
+.vite/
