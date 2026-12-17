@@ -1,0 +1,16 @@
+{
+  "name": "@liberty-connect/phone",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build"
+  },
+  "dependencies": {
+    "@liberty-connect/map-core": "*",
+    "@liberty-connect/protocol": "*"
+  }
+}

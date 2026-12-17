@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048" width="2048" height="2048">
+  <defs>
+    <pattern id="grid-minor" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M 64 0 L 0 0 0 64" fill="none" stroke="#1e293b" stroke-width="1"/>
+    </pattern>
+    <pattern id="grid-major" width="256" height="256" patternUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="url(#grid-minor)"/>
+      <path d="M 256 0 L 0 0 0 256" fill="none" stroke="#334155" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect width="2048" height="2048" fill="#0b1220"/>
+  <rect width="2048" height="2048" fill="url(#grid-major)"/>
+  <g stroke="#475569" stroke-width="8" stroke-linecap="round" fill="none" opacity="0.75">
+    <path d="M 420 1080 L 520 960 L 860 1020 L 1040 1040 L 1420 1240 L 1640 1440 L 1720 1320"/>
+    <path d="M 420 1080 L 460 1180 L 580 1320 L 760 1560 L 1040 1440 L 1640 1440"/>
+    <path d="M 1040 1440 L 1040 1040 L 1120 640 L 1220 340 L 1520 560 L 1620 960 L 1720 1320"/>
+    <path d="M 1120 640 L 1520 560"/>
+    <path d="M 1420 1240 L 1620 960"/>
+  </g>
+  <g fill="#0f172a" stroke="#64748b" stroke-width="2" opacity="0.9">
+    <rect x="448" y="48" width="1152" height="96" rx="14"/>
+  </g>
+  <text x="1024" y="92" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700">
+    LIBERTY CONNECT — PROCEDURAL PLACEHOLDER MAP
+  </text>
+  <text x="1024" y="126" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="18">
+    Drop your local ER:LC map image into assets/map/ without code changes (Calibration remains Unverified until anchored)
+  </text>
+</svg>

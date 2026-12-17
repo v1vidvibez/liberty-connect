@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "name": "Liberty County Starter Guide Template",
+  "width": 2048,
+  "height": 2048,
+  "expectedHandedness": 1,
+  "plausibleScaleRange": {
+    "min": 0.01,
+    "max": 0.5
+  },
+  "landmarks": [
+    { "id": "rcpd", "name": "River City Police HQ", "category": "Law Enforcement", "map": { "u": 460, "v": 1180 }, "street": "Freedom Avenue", "postal": "104" },
+    { "id": "lcso", "name": "Liberty County Sheriff's Office", "category": "Law Enforcement", "map": { "u": 1520, "v": 560 }, "street": "County Line Road", "postal": "402" },
+    { "id": "rcfd", "name": "River City Fire Station 1", "category": "Fire & EMS", "map": { "u": 580, "v": 1320 }, "street": "Cedar Street", "postal": "112" },
+    { "id": "spfd", "name": "Springfield Fire Station 2", "category": "Fire & EMS", "map": { "u": 1640, "v": 1440 }, "street": "Valley Parkway", "postal": "308" },
+    { "id": "hospital", "name": "Liberty County Medical Center", "category": "Hospital", "map": { "u": 860, "v": 1020 }, "street": "Medical Center Drive", "postal": "205" },
+    { "id": "courthouse", "name": "Liberty County Courthouse", "category": "Civic", "map": { "u": 520, "v": 960 }, "street": "Liberty Boulevard", "postal": "101" },
+    { "id": "downtown", "name": "River City Downtown Plaza", "category": "Commercial", "map": { "u": 420, "v": 1080 }, "street": "Liberty Boulevard", "postal": "102" },
+    { "id": "hwy55", "name": "Highway 55 Central Interchange", "category": "Highway", "map": { "u": 1040, "v": 1040 }, "street": "Highway 55", "postal": "210" },
+    { "id": "housing", "name": "Oak Valley Residential", "category": "Residential", "map": { "u": 1420, "v": 1240 }, "street": "Oak Ridge Lane", "postal": "304" },
+    { "id": "farm", "name": "High Rock Park & Trailhead", "category": "Park", "map": { "u": 1220, "v": 340 }, "street": "High Rock Road", "postal": "410" },
+    { "id": "dot", "name": "County DOT Maintenance Yard", "category": "Utility", "map": { "u": 760, "v": 1560 }, "street": "Industrial Way", "postal": "128" },
+    { "id": "gas-east", "name": "Springfield Service Station", "category": "Fuel", "map": { "u": 1720, "v": 1320 }, "street": "Valley Parkway", "postal": "310" }
+  ],
+  "streets": [
+    "Liberty Boulevard",
+    "Freedom Avenue",
+    "Cedar Street",
+    "Medical Center Drive",
+    "Highway 55",
+    "County Line Road",
+    "High Rock Road",
+    "Oak Ridge Lane",
+    "Valley Parkway",
+    "Industrial Way"
+  ],
+  "postals": [
+    "101", "102", "104", "112", "128", "205", "210", "304", "308", "310", "402", "410"
+  ],
+  "anchorEntries": [
+    { "street": "Liberty Boulevard", "postal": "101", "map": { "u": 520, "v": 960 } },
+    { "street": "Liberty Boulevard", "postal": "102", "map": { "u": 420, "v": 1080 } },
+    { "street": "Freedom Avenue", "postal": "104", "map": { "u": 460, "v": 1180 } },
+    { "street": "Cedar Street", "postal": "112", "map": { "u": 580, "v": 1320 } },
+    { "street": "Industrial Way", "postal": "128", "map": { "u": 760, "v": 1560 } },
+    { "street": "Medical Center Drive", "postal": "205", "map": { "u": 860, "v": 1020 } },
+    { "street": "Highway 55", "postal": "210", "map": { "u": 1040, "v": 1040 } },
+    { "street": "Oak Ridge Lane", "postal": "304", "map": { "u": 1420, "v": 1240 } },
+    { "street": "Valley Parkway", "postal": "308", "map": { "u": 1640, "v": 1440 } },
+    { "street": "County Line Road", "postal": "402", "map": { "u": 1520, "v": 560 } },
+    { "street": "High Rock Road", "postal": "410", "map": { "u": 1220, "v": 340 } }
+  ],
+  "roadGraph": {
+    "nodes": [
+      { "id": "n-plaza", "map": { "u": 420, "v": 1080 }, "label": "Downtown Plaza" },
+      { "id": "n-court", "map": { "u": 520, "v": 960 }, "label": "Courthouse" },
+      { "id": "n-rcpd", "map": { "u": 460, "v": 1180 }, "label": "River City PD" },
+      { "id": "n-rcfd", "map": { "u": 580, "v": 1320 }, "label": "River City Fire" },
+      { "id": "n-dot", "map": { "u": 760, "v": 1560 }, "label": "Industrial Way" },
+      { "id": "n-hosp", "map": { "u": 860, "v": 1020 }, "label": "Medical Center" },
+      { "id": "n-hwy-c", "map": { "u": 1040, "v": 1040 }, "label": "Hwy 55 Central" },
+      { "id": "n-hwy-n", "map": { "u": 1120, "v": 640 }, "label": "Hwy 55 North" },
+      { "id": "n-hwy-s", "map": { "u": 1040, "v": 1440 }, "label": "Hwy 55 South" },
+      { "id": "n-highrock", "map": { "u": 1220, "v": 340 }, "label": "High Rock" },
+      { "id": "n-lcso", "map": { "u": 1520, "v": 560 }, "label": "Sheriff HQ" },
+      { "id": "n-oak", "map": { "u": 1420, "v": 1240 }, "label": "Oak Valley" },
+      { "id": "n-spfd", "map": { "u": 1640, "v": 1440 }, "label": "Springfield Fire" },
+      { "id": "n-east", "map": { "u": 1720, "v": 1320 }, "label": "Springfield Service" },
+      { "id": "n-ridge-e", "map": { "u": 1620, "v": 960 }, "label": "County Line East" }
+    ],
+    "edges": [
+      { "from": "n-plaza", "to": "n-court", "roadName": "Liberty Boulevard", "bidirectional": true, "speedWeight": 1 },
+      { "from": "n-plaza", "to": "n-rcpd", "roadName": "Freedom Avenue", "bidirectional": true, "speedWeight": 1 },
+      { "from": "n-rcpd", "to": "n-rcfd", "roadName": "Cedar Street", "bidirectional": true, "speedWeight": 1 },
+      { "from": "n-rcfd", "to": "n-dot", "roadName": "Industrial Way", "bidirectional": true, "speedWeight": 1 },
+      { "from": "n-court", "to": "n-hosp", "roadName": "Medical Center Drive", "bidirectional": true, "speedWeight": 1 },
+      { "from": "n-hosp", "to": "n-hwy-c", "roadName": "Medical Center Drive", "bidirectional": true, "speedWeight": 1.1 },
+      { "from": "n-hwy-c", "to": "n-hwy-n", "roadName": "Highway 55", "bidirectional": true, "speedWeight": 1.5 },
+      { "from": "n-hwy-c", "to": "n-hwy-s", "roadName": "Highway 55", "bidirectional": true, "speedWeight": 1.5 },
+      { "from": "n-dot", "to": "n-hwy-s", "roadName": "Industrial Way", "bidirectional": true, "speedWeight": 1 },
+      { "from": "n-hwy-n", "to": "n-highrock", "roadName": "High Rock Road", "bidirectional": true, "speedWeight": 1.1 },
+      { "from": "n-hwy-n", "to": "n-lcso", "roadName": "County Line Road", "bidirectional": true, "speedWeight": 1.2 },
+      { "from": "n-highrock", "to": "n-lcso", "roadName": "High Rock Road", "bidirectional": true, "speedWeight": 1 },
+      { "from": "n-lcso", "to": "n-ridge-e", "roadName": "County Line Road", "bidirectional": true, "speedWeight": 1.2 },
+      { "from": "n-hwy-c", "to": "n-oak", "roadName": "Oak Ridge Lane", "bidirectional": true, "speedWeight": 1.1 },
+      { "from": "n-oak", "to": "n-ridge-e", "roadName": "Oak Ridge Lane", "bidirectional": true, "speedWeight": 1 },
+      { "from": "n-hwy-s", "to": "n-spfd", "roadName": "Valley Parkway", "bidirectional": true, "speedWeight": 1.2 },
+      { "from": "n-oak", "to": "n-spfd", "roadName": "Valley Parkway", "bidirectional": true, "speedWeight": 1 },
+      { "from": "n-spfd", "to": "n-east", "roadName": "Valley Parkway", "bidirectional": true, "speedWeight": 1 },
+      { "from": "n-east", "to": "n-ridge-e", "roadName": "County Line Road", "bidirectional": true, "speedWeight": 1.1 }
+    ]
+  }
+}

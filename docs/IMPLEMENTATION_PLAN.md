@@ -1,27 +1,30 @@
 # Liberty Connect — Implementation Plan
 
-Windows x64 companion suite for ER:LC private servers: **Host** (service + loopback Manager), **Phone**, **Tablet** (MDT/CAD + Fire/EMS view). Repo: private GitHub repo `liberty-connect`.
+Windows x64 companion suite for ER:LC private servers: **Host** (`LibertyConnect-Host.exe` + loopback Manager), **Phone** (`LibertyConnect-Phone.exe`), and **Tablet** (`LibertyConnect-Tablet.exe`, Police/Sheriff MDT/CAD & Fire/EMS responder workspace). Repository: private GitHub repo `liberty-connect` (`UNLICENSED`, All Rights Reserved).
 
-> [!IMPORTANT]
-> Nothing beyond the repo scaffold has been built yet. Please review the **Open Questions** at the bottom and approve before Phase 1 starts.
+> Plan approved for Phase 1 with updated Firebase Spark architecture, ER:LC API v2 targeting, Electron `~45.8.1` pin, and tightened security/calibration specifications.
 
 ---
 
-## 1. Toolchain & Versions
+## 1. Locked Decisions & Toolchain
 
 | Concern | Choice | Rationale |
 | :--- | :--- | :--- |
-| Runtime | Node 22 LTS-compatible code (local Node 26 works); Electron **latest stable (≥34)** | Modern `safeStorage`, sandbox defaults, ESM preload support |
-| Workspaces | **npm workspaces** (pnpm not installed; avoids extra global tooling) | Zero extra install, works with electron-builder |
-| Language | TypeScript strict (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) | Spec requires strict typing |
-| Renderer | React 19 + Vite (via `electron-vite`) | Fast HMR, separate main/preload/renderer builds per app |
-| Schemas | **Zod** in `packages/protocol` | Single source for runtime validation + TS types |
-| WebSocket | `ws` (Host only) | Supports `maxPayload`, `verifyClient`, per-socket control |
-| Crypto | Node `crypto` (`randomBytes`, `scrypt`, `timingSafeEqual`, HMAC-SHA256) | No third-party crypto |
-| Unit tests | **Vitest** | Fast, TS-native |
-| E2E | **Playwright** (`_electron` launcher + web renderer harness) | Spec requirement |
-| Packaging | **electron-builder** `portable` target, `x64`, `asar: true`, `publish: null` | Portable exe, no updater |
-| Lint | ESLint + `no-restricted-imports` boundary rules | Enforce package isolation at source level |
+| Assets | Bundled procedural placeholders + generated starter map guide template | 100% offline, zero runtime external URLs; drop-in replacement without code changes |
+| Repo Visibility | **Private** (`v1vidvibez/liberty-connect`) | Approved |
+| Tablet App | Separate **`LibertyConnect-Tablet.exe`** | Distinct `userData` directory & single-instance lock for concurrent local runs |
+| License | **None / Proprietary** (`"license": "UNLICENSED"`, All Rights Reserved) | Approved |
+| Runtime | Node 22 LTS-compatible; Electron pinned **`~45.8.1`** | Verified via `electron-vite` + Playwright `_electron` smoke test in Phase 1 |
+| Workspaces | **npm workspaces** (`packages/*`, `apps/*`) | Zero extra global tooling; clean `electron-builder` packaging |
+| Language | TypeScript `~5.9.3` (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) | Compatible with `typescript-eslint@8.76.0` |
+| Renderer | React 19 + Vite (`electron-vite@6`) | Separate `main`, CommonJS `preload` (for `sandbox: true`), and `renderer` builds |
+| Schemas | **Zod** (`zod@^4`) in `packages/protocol` | Runtime validation + TS types |
+| Backend | **Firebase Realtime Database + Firebase Auth** (Spark `$0` plan) | Zero local `ws` server or `cloudflared` tunnel; no Cloud Functions or Cloud Storage |
+| Crypto | Node `crypto` (`randomBytes`, `timingSafeEqual`, `createHash('sha256')`, `createHmac`) | Standard library only |
+| Unit tests | **Vitest** | Runs deterministically offline against in-memory `StateStore` / mock API |
+| E2E | **Playwright** (`_electron` launcher) | Concurrent multi-app Electron testing |
+| Packaging | **electron-builder** `portable` target, `x64`, `asar: true`, `publish: null` | Portable `.exe`, explicit `files` allowlists, zero auto-updater |
+| Lint | ESLint 10 + `no-restricted-imports` boundary rules | Source-level isolation enforcement |
 
 ---
 
@@ -29,121 +32,98 @@ Windows x64 companion suite for ER:LC private servers: **Host** (service + loopb
 
 ```text
 liberty-connect/
+├── database.rules.json    # Strict Firebase RTDB role-scoped security rules
 ├── packages/
-│   ├── protocol/      # Zod schemas, envelopes, RBAC matrix, error codes, DTOs, nonce/timestamp helpers
-│   ├── ui-kit/        # Tokens, themes, motion, original SVG icon set, procedural wallpapers, primitives
-│   └── map-core/      # Coordinate transforms, LSQ similarity solver, guide matcher, A* routing, camera FSM
+│   ├── protocol/          # Zod schemas, envelopes, RBAC matrix, error codes, security/SSRF/media helpers, StateStore & EphemeralMediaRelay
+│   ├── ui-kit/            # Original Liberty Connect design system, custom SVG icon set, themes, procedural wallpapers (Phase 3)
+│   └── map-core/          # Pure coordinate math, handedness-locked LSQ solver, anchor matcher, A* routing, camera FSM
 ├── apps/
-│   ├── host/          # main: ER:LC client, sanitizer, vault, WS server, RBAC, 911/CAD, calibration, tunnel
-│   │                  # renderer: Manager UI (loopback only)
-│   ├── phone/         # main: WS client + local stores; renderer: OS shell + apps
-│   └── tablet/        # main: WS client + local stores; renderer: MDT/CAD/Records/Responder
-├── assets/            # map image, guide JSON, wallpapers, insignia (user-provided + fallbacks)
+│   ├── host/              # LibertyConnect-Host.exe: safeStorage vault, ER:LC v2 client, sanitizer, calibration, Setup Wizard, Manager UI
+│   ├── phone/             # LibertyConnect-Phone.exe: local media/stores, Firebase client, OS shell + apps (zero Host/ER:LC code)
+│   └── tablet/            # LibertyConnect-Tablet.exe: MDT/CAD/Records & Fire/EMS workspace (zero Host/ER:LC code)
+├── assets/                # Bundled starter guide JSON, procedural map SVG, drop-in asset docs
 ├── tests/
-│   ├── unit/          # vitest suites per spec §7.1.1
-│   ├── e2e/           # playwright suites per spec §7.1.2
-│   └── packaging/     # asar inspection, isolation audit, SHA256SUMS
-├── scripts/           # build/package/verify orchestration
-└── docs/              # architecture, threat model, this plan
+│   ├── unit/              # Vitest suites (protocol security, RBAC, media relay, map-core, host, phone, tablet)
+│   ├── e2e/               # Playwright _electron smoke + full UI/live-state E2E tests
+│   └── packaging/         # ASAR isolation audit (`api.erlc.gg`, `api.policeroleplay.community`, sentinels) & SHA256SUMS
+└── docs/                  # Implementation plan & architecture notes
 ```
 
-### Isolation enforcement (3 layers)
-1. **Package graph:** `apps/phone` & `apps/tablet` may depend only on `protocol`, `ui-kit`, `map-core`. Host-only modules live *inside* `apps/host/src/main/**` (never in shared packages).
-2. **Lint:** `no-restricted-imports` blocks `apps/host/**`, `ws` server, `electron.safeStorage` usage in client apps.
-3. **Artifact audit:** `tests/packaging` extracts each ASAR and greps for sentinel markers (`__LC_HOST_ONLY__`, `Server-Key`, `api.policeroleplay.community`, `WebSocketServer`, tunnel module names). Phone/Tablet fail if any present.
+### Isolation Enforcement (3 Layers)
+1. **Package graph:** `apps/phone` & `apps/tablet` may depend only on `protocol`, `ui-kit`, and `map-core`. Host-only code lives strictly in `apps/host/src/main/**`.
+2. **Lint & Build:** ESLint `no-restricted-imports` blocks `apps/host`, `ws`, `safeStorage` host vault, and `erlc` client imports in Phone/Tablet, and blocks Electron/Node primitives in renderers. Workspace packages are bundled cleanly via `electron-vite`, and per-app `electron-builder` `files` allowlists prevent root-hoisted Host dependencies from entering Phone/Tablet ASARs.
+3. **Artifact audit:** `tests/packaging` extracts built ASARs and fails if any Phone/Tablet bundle contains Host sentinels (`__LC_HOST_ONLY__`, `Server-Key`, `api.erlc.gg`, `api.policeroleplay.community`, ER:LC client modules).
 
 ---
 
-## 3. Architecture
+## 3. Architecture & Security Model
 
 ```mermaid
 flowchart LR
-  ERLC["ER:LC Official API"] -->|"Server-Key (Host only)"| HC["Host: API client + backoff"]
-  HC --> SAN["Sanitizer -> allowlisted DTOs"]
-  SAN --> ST["Host state store"]
-  ST --> CAL["Calibration engine"]
-  ST --> RBAC["RBAC + rate limit + replay guard"]
-  RBAC --> WSS["WS server (LAN / optional tunnel)"]
-  WSS <-->|"Zod-validated frames"| PH["Phone"]
-  WSS <-->|"Zod-validated frames"| TB["Tablet"]
-  ST --> MGR["Manager API + UI (127.0.0.1 only)"]
+  ERLC["ER:LC API v2 (https://api.erlc.gg/v2)"] -->|"Server-Key (Host DPAPI only)"| HC["Host: API v2 client (GET backoff only)"]
+  HC --> SAN["Allowlist Sanitizer -> DTOs"]
+  SAN --> CAL["Calibration Engine (handedness-locked)"]
+  SAN --> RTDB["Firebase RTDB + Auth (Spark $0)"]
+  CAL --> RTDB
+  RTDB <-->|"Role-scoped paths + Ephemeral /mediaRelay"| PH["Phone (userData/media)"]
+  RTDB <-->|"Role-scoped paths + Ephemeral /mediaRelay"| TB["Tablet (userData/media)"]
+  HC <-->|"Typed IPC only"| MGR["Host Manager UI + Setup Wizard (Local BrowserWindow)"]
 ```
 
-### Two separate listeners on Host
-- **Client WS server** — binds configurable LAN address (default `127.0.0.1`, opt-in `0.0.0.0`); the only thing a tunnel may forward to.
-- **Manager** — not a network server at all: the Manager UI is the Host's own `BrowserWindow` talking over typed IPC. Any optional manager HTTP endpoint (for diagnostics) binds `127.0.0.1` only, requires a per-launch random bearer, and rejects requests carrying `X-Forwarded-*`/non-loopback `Host` headers. Tests assert the tunnel target port ≠ manager port.
+### 3.1 Firebase Spark ($0) Backend & `database.rules.json`
+- Injectable `StateStore` / `Transport` interfaces allow all unit & E2E tests to run deterministically offline against an in-memory store that mirrors `database.rules.json` semantics.
+- Role-scoped paths in `database.rules.json`:
+  - Root `.read: false`, `.write: false`.
+  - `/roles/$uid` (readable by self/Host; writable by Host only).
+  - `/public/*` (readable by authenticated paired users; telemetry/calibration/hostStatus/config/customApps writable by Host only; `/public/lobby/$msgId` create-only by sender with length cap).
+  - `/police/*` (read/write by Host or `police` role).
+  - `/fire_ems/*` (read by Host, `fire_ems`, or `police` when `policeCanReadFireEms` is enabled; write by Host or `fire_ems`).
+  - `/users/$uid/*` (read/write by `$uid` or Host; wallet balance guarded).
+  - `/requests/$uid/$reqId` (append-only requests by `$uid`; Host processes/updates).
+  - `/invites/$inviteHash` (Host-only; never enumerable by clients).
+  - `/mediaRelay/$transferId` (readable only by Host, sender, or listed recipients; writable on create by sender within 512 KB and max 5 min TTL; deletable by Host, sender, or authorized recipient; `/acks/$uid` writable by authorized recipient).
+- **Spark Quota Discipline:** Delta-based live player coordinate writes (~2–3s cadence).
+- **Offline Host Continuity:** When the Host PC is offline, Phone & Tablet continue standalone RP features (Records, BOLOs, Chat, ephemeral photo sharing, Wallet, Standalone 911) while displaying `"ER:LC Host Bridge Offline — Live Telemetry Paused"`.
 
-### Protocol envelope
-```ts
-{ v: 1, id: uuid, type: string, ts: epochMs, nonce: base64url(16), session?: string, payload: <schema per type> }
-```
-- Max frame 64 KiB (media chunked ≤ 48 KiB/frame, total caps per kind).
-- Mutating/privileged types require `nonce` + `ts` within ±30 s; nonces cached per session (LRU, TTL 2 min) → replay rejection.
-- Token-bucket rate limits per session and per message class.
-- Errors are typed codes (`E_AUTH`, `E_FORBIDDEN`, `E_RATE`, `E_REPLAY`, `E_SCHEMA`, `E_TOO_LARGE`, …).
+### 3.2 Local-First Photo Storage + Ephemeral `/mediaRelay`
+- Camera/Photos live permanently **only on each player's local PC** (`userData/media/`).
+- Shared photos in Messages or 911:
+  1. Sender validates magic bytes (PNG/JPEG/WebP), real dimensions, and `<= 512 KB` cap; computes SHA-256; chunks at `<= 64 KB` into `/mediaRelay/{transferId}`.
+  2. Recipient downloads, verifies magic bytes, dimensions, byte length, and SHA-256, and writes permanently to local `userData/media/`.
+  3. **Immediate Purge:** 1-to-1 DMs delete `/mediaRelay/{transferId}` immediately on recipient save. Multi-recipient channels (Lobby/911) ACK per recipient and purge when all active recipients ACK or upon short TTL expiry (2–5 min), with both Host-side and sender-side cleanup.
+  4. Offline recipients who miss the TTL see `"Expired / Not downloaded locally"`.
 
-### Secrets & redaction strategy
-- Sanitizer = explicit **allowlist mapping** from raw ER:LC JSON → DTOs. Raw responses never leave `ErlcClient`.
-- Logger uses **field-key-based** redaction (`serverKey`, `authorization`, `joinKey`, `token`, `ownerId`…) on structured log objects, plus a narrow pattern check only on free-text log *messages* — never on protocol payloads. Tests prove hashes/signatures/base64 media survive.
-- Vault: `safeStorage.isEncryptionAvailable()` gate → encrypted blob in Host `userData`; otherwise memory-only with UI state `Session-only (OS encryption unavailable)`. Abstracted behind an injectable interface for unit tests.
+### 3.3 ER:LC Private Server API v2 (`https://api.erlc.gg/v2`) & Host Setup Wizard
+- Consolidated `GET /v2/server` with `include` (`players`, `staff`, `vehicles`, `emergencyCalls`, `commandLogs`) for full coordinates, street, and postal data with minimal rate-limit usage. Exponential backoff + `Retry-After` applied **strictly to GET** requests.
+- `POST /v2/server/command` is **never** auto-retried on timeout or 5xx to avoid double command execution.
+- Explicitly surfaces ER:LC error code `4000` in Host Manager as a Trusted IP / Remote Server Management authorization error.
+- 3-state command honesty contract: `API Accepted` -> `Observed in Command Log` -> `In-Game Visible Effect Unverified`.
+- **First-Run Host Setup Wizard:** (1) Firebase RTDB + Auth config & verification; (2) ER:LC `Server-Key` (`Server Settings -> ER:LC API`), `safeStorage` DPAPI status, live `GET /v2/server` test or skip to Standalone Companion Mode; (3) Optional Remote Command / Trusted IP verification explaining error `4000`; (4) Generate first expiring pairing invite code.
 
-### Pairing
-1. Owner generates invite in Manager: `{code: 8-char base32 (≈40 bits), username, expiresAt (default 10 min), singleUse}`; stored as HMAC hash.
-2. Client sends `pair.redeem {code, username, deviceName, devicePubNonce}`.
-3. Host checks hash (timing-safe), expiry, unused, exact username match → issues 256-bit session token (stored hashed host-side), device id.
-4. Role derived live from official ER:LC team for that username (`Police`/`Sheriff` → police, `Fire`/`EMS` → fire-ems, else civilian) + optional Owner-set overrides (can restrict, cannot escalate to Owner). Owner role = Host-local only.
-
-### RBAC
-Central `can(role, action, ctx)` matrix in `protocol` (shared types) but **enforced only in Host handlers**; every handler declares its required permission and the dispatcher refuses unannotated handlers (test enforces 100 % coverage of message types).
+### 3.4 Tightened Security & Secrets
+- **Pre-auth pairing defense:** Rate-limited `pair.redeem`; invite code automatically locks/invalidates after 5 failed attempts. Phone & Tablet store pairing credentials via `safeStorage` (fail-closed memory-only fallback), strictly excluded from Backup/Restore.
+- **SSRF Proxy:** Resolves DNS before connecting, rejects loopback, RFC1918, link-local, CGNAT, and IPv4-mapped IPv6 (`::ffff:127.0.0.1`, etc.), and re-validates every HTTP redirect hop.
+- **Field-Key Log Redaction:** Redacts sensitive fields (`serverKey`, `authorization`, `joinKey`, `token`, `pinHash`, `ownerId`) without corrupting SHA-256 digests, signatures, UUIDs, or base64 media chunks.
 
 ---
 
 ## 4. Map-Core Design
 
-- **Transform:** 2D similarity `[u v]ᵀ = s·R(θ)·[x z]ᵀ + t` (4 params, solved by linear LSQ on `a=s cosθ, b=s sinθ, tx, tz`), with optional axis flip determined from guide orientation config (no free shear → conservative).
-- **Anchor rules:** match `(street, postal)` → exactly one guide coordinate, else reject. Dedupe by key + world proximity.
-- **Rejection gates:** `<3` anchors; bounding span < min fraction of map; normal-matrix condition number > threshold / triangle area ratio near zero (collinear); scale outside plausible bounds; RMS > tol; max residual > tol.
-- **Persistence:** only `{version, params, sampleCount, rmsResidual, maxResidual, source:'auto-anchor', verifiedAt}`; loader refuses files without `source==='auto-anchor'` + passing metrics (legacy manual offsets rejected).
-- **Coordinates:** stored as `number` across full span; a regression test pushes ±20 000 values through the whole pipeline.
-- **Routing:** road graph from guide JSON → A* on edges; off-graph start/end connect via straight segment flagged `estimatedConnector: true`; turn-by-turn from edge bearings; reroute when live position deviates > N px for M consecutive ticks.
-- **Camera FSM:** `follow | manual`; any pan/zoom input → `manual`; telemetry in `manual` updates markers only; Recenter → `follow`; critically-damped spring interpolation in `follow`, zoom held constant.
+- **Full Coordinate Range:** `LocationX` and `LocationZ` preserved as finite numbers across their full world span (no `±3600` clamping).
+- **Handedness-Locked Least-Squares Calibration:** `MapGuideSchema` specifies `expectedHandedness` (`1` or `-1`). Solver fits an unconstrained affine check first to reject mirror/reflection fits (`Math.sign(det) !== expectedHandedness`), then fits the orientation-locked 2D similarity transform (`a, b, tu, tv`).
+- **Rejection Gates:** `<3` deduplicated anchors, insufficient map bounding span, near-collinear covariance eigenvalue ratio, unexpected handedness/mirror, implausible scale, excessive RMS residual, or excessive single-anchor max residual.
+- **Persistence:** Refuses legacy/manual/unverified calibration objects; loads only `source: 'auto-anchor'` passing all metrics.
+- **Routing & Camera FSM:** Guide search + A* road-graph routing with `estimatedConnector: true` for off-graph segments, turn-by-turn steps, deviation rerouting, and explicit `follow` vs `manual` camera state machine (user pan/zoom enters `manual` immediately; live telemetry never resets zoom/pan in `manual`; Recenter returns to `follow`).
 
 ---
 
-## 5. Phased Execution (tests gate each phase)
+## 5. Phased Execution
 
-| Phase | Scope | Exit gate |
+| Phase | Scope | Exit Gate |
 | :--- | :--- | :--- |
-| **0** | GitHub repo, plan, README, `.gitignore`, license choice | ✅ done (this step) |
-| **1** | Workspace scaffold, tsconfig/eslint, `protocol` (schemas, RBAC, envelope, replay/rate primitives), `map-core` (solver, matcher, routing, camera FSM), starter guide JSON + procedural map | Vitest: protocol, RBAC, map math suites green |
-| **2** | `apps/host`: vault, ErlcClient (+429/Retry-After backoff), sanitizer, WS server, pairing, RBAC dispatcher, messaging/calls/911/CAD/records/wallet routing, command validator + honesty receipts, calibration engine, custom-app fetch proxy (allowlist + private-IP/DNS-rebind block), tunnel controller, Manager UI | Vitest: security, pairing, RBAC, backoff, commands, SSRF, calibration integration (in-process WS clients) |
-| **3** | `ui-kit` (tokens, themes, ~60 original SVG icons, motion, fallbacks) + `apps/phone` (onboarding, PIN lock, shell, home/folders/dock/widgets, all apps, camera/photos with magic-byte validation, maps, sandboxed custom apps, backup/restore) | Vitest: calculator, media, backup exclusion, custom-app schema/CSP; smoke E2E |
-| **4** | `apps/tablet` (MDT home, unit status, CAD lifecycle, records/BOLO w/ history, officer tools, commands UI, Fire/EMS view, civilian denial screen) | Vitest + E2E tablet suites |
-| **5** | Full Playwright suite (compact + widescreen, zero console errors), electron-builder portable x64 ×3, ASAR isolation audit, Host clean-boot check, `SHA256SUMS.txt` | All green; final verification report |
-
-Commits/pushes at the end of every phase.
-
----
-
-## 6. Testing Strategy Highlights
-- Host logic is written as pure/injectable services (clock, vault, HTTP, ER:LC fetcher) so it's unit-testable without Electron.
-- A **mock ER:LC API server** (test-only, never bundled) drives integration & E2E tests, including 429 responses.
-- E2E runs real Electron builds via Playwright `_electron`, spinning up Host + Phone + Tablet concurrently with separate `userData` to verify lock isolation.
-
----
-
-## 7. Known Constraints / Honest Caveats
-- **Official ER:LC API surface:** I'll target the documented PRC API v1 (`/v1/server`, `/players`, `/command`, `/commandlogs`, etc.) with `Server-Key` header. Any field not in the official API (e.g., unit statuses) stays companion-only and labeled as such.
-- **No real map data bundled yet:** until you supply the official map image, a clearly labeled procedural placeholder map + starter guide template is used; calibration will remain `Unverified` in practice until real anchors exist.
-- **Code signing:** executables will be unsigned (SmartScreen warning expected); no updater or publish config.
-- **Tunnel:** implemented as an optional controller for a user-installed tunnel binary (e.g., `cloudflared`) pointed only at the client WS port — not bundled.
-- **Scope:** this is a very large build; it will span many turns. Each phase is committed so progress is never lost.
-
----
-
-## Open Questions (please answer before Phase 1)
-1. **Assets:** paths to the official ER:LC map image, guide JSON, wallpapers, insignia? (Default: procedural placeholders + generated starter guide template.)
-2. **Repo visibility:** created as **private**. Want it public?
-3. **Tablet:** separate `LibertyConnect-Tablet.exe` (planned default) or a Phone launch profile?
-4. **License:** none/proprietary (default) or MIT?
-5. **Electron version pin:** latest stable OK?
+| **0** | GitHub repo, initial plan | Done |
+| **1** | Workspace scaffold, TS/ESLint boundaries, `database.rules.json`, `protocol` (RBAC, security, SSRF, media validation, `StateStore` + `EphemeralMediaRelay`), `map-core` (handedness-locked LSQ, routing, camera FSM), starter assets, minimal hardened Electron `~45.8.1` shells | Typecheck, ESLint, Vitest unit suites (security, RBAC, media relay, map-core), `electron-vite` builds, Playwright `_electron` concurrent 3-app smoke test |
+| **2** | `apps/host`: `safeStorage` vault, ER:LC v2 client + sanitizer, Firebase RTDB adapter, pairing/RBAC dispatcher, 911/CAD/wallet/command honesty, calibration runner, SSRF-hardened custom-app proxy, Setup Wizard + Manager UI | Vitest Host integration suites (ER:LC v2 mock, 429 backoff, 4000 error, no POST retry, pairing lockouts, SSRF redirects, calibration) |
+| **3** | `packages/ui-kit` (original design tokens, themes, SVG icons, motion, fallbacks) + `apps/phone` (onboarding, PIN lock, shell, home/folders/dock/widgets, all core apps, camera/photos local store + ephemeral relay, maps, sandboxed custom-app store, backup/restore) | Vitest phone suites + smoke E2E |
+| **4** | `apps/tablet` (Police/Sheriff MDT, CAD workflow, records/BOLO w/ history, officer tools, commands UI, Fire/EMS responder view, civilian denial) | Vitest + E2E tablet suites |
+| **5** | Full Playwright E2E suite (compact + widescreen, zero console errors), `electron-builder` portable x64 ×3 with strict `files` allowlists, ASAR isolation audit, Host clean-boot check, `SHA256SUMS.txt` | All green; final verification report |
