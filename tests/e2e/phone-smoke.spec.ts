@@ -41,7 +41,7 @@ test('Phone onboarding, PIN lock/unlock, Calculator, Private 911, Custom App san
     await page.setViewportSize({ width: 440, height: 840 });
     await page.waitForFunction(() => {
       const el = document.getElementById('status');
-      return el !== null && (el.textContent ?? '').startsWith('Ready (phone');
+      return el !== null && el.getAttribute('data-app-ready') === 'phone';
     });
 
     // 1. Onboarding
@@ -54,7 +54,7 @@ test('Phone onboarding, PIN lock/unlock, Calculator, Private 911, Custom App san
     await page.getByLabel('Confirm PIN').fill('1234');
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByRole('button', { name: 'Next' }).click();
-    await page.getByRole('button', { name: 'Skip for Standalone Use' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Finish & Launch Phone' }).click();
 
     // 2. Lock & Unlock

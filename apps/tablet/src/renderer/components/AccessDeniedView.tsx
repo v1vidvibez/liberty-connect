@@ -12,15 +12,12 @@ export function AccessDeniedView({
   snapshot: TabletSnapshotView;
   onUpdate: (next: TabletSnapshotView) => void;
 }) {
-  const [uid, setUid] = useState(snapshot.uid);
-  const [username, setUsername] = useState(snapshot.username);
+  const [username, setUsername] = useState(
+    snapshot.username === 'UnpairedUser' ? '' : snapshot.username,
+  );
+  const [serverCode, setServerCode] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [role, setRole] = useState<ClientAssignableRole>('police');
-  const [pairingToken, setPairingToken] = useState('');
-  const [dbUrl, setDbUrl] = useState('');
-  const [apiKey, setApiKey] = useState('');
-  const [authDomain, setAuthDomain] = useState('');
-  const [projectId, setProjectId] = useState('');
-  const [appId, setAppId] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   return (
@@ -32,23 +29,37 @@ export function AccessDeniedView({
         </div>
         <p>
           Current account <strong>{snapshot.username}</strong> has role{' '}
-          <LcBadge tone="danger">{snapshot.role}</LcBadge>. Civilians are strictly denied access to
-          Police/Sheriff MDT, CAD incidents, and companion Records/BOLOs by Host/Firebase security
-          rules.
+          <LcBadge tone="danger">{snapshot.role}</LcBadge>. Civilians do not have access to
+          Police/Sheriff MDT, CAD incidents, or companion Records/BOLOs.
         </p>
       </div>
 
       <LcCard className="lc-mdt-stack">
-        <strong>Pair Responder Tablet</strong>
-        <LcBadge>
-          Secret Vault:{' '}
-          {snapshot.vaultStatus.persistenceMode === 'dpapi' ? 'DPAPI safeStorage' : 'Memory-Only'}
-        </LcBadge>
+        <strong>Join Responder Tablet</strong>
+        <p className="lc-mdt-muted">
+          Enter your Roblox username, the Server Code, and your Invite Code from your server owner.
+        </p>
         {error && <div className="lc-mdt-banner-danger">{error}</div>}
-        <input className="lc-mdt-input" placeholder="UID" value={uid} onChange={(e) => setUid(e.target.value)} />
-        <input className="lc-mdt-input" placeholder="Exact Roblox Username" value={username} onChange={(e) => setUsername(e.target.value)} />
+        <input
+          className="lc-mdt-input"
+          placeholder="Roblox Username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
+        <input
+          className="lc-mdt-input"
+          placeholder="Server Code (e.g. LCRP-4A1F)"
+          value={serverCode}
+          onChange={(e) => setServerCode(e.target.value)}
+        />
+        <input
+          className="lc-mdt-input"
+          placeholder="Invite Code"
+          value={inviteCode}
+          onChange={(e) => setInviteCode(e.target.value)}
+        />
         <select
-          aria-label="Assigned Role"
+          aria-label="Department Role"
           className="lc-mdt-select"
           value={role}
           onChange={(e) => setRole(e.target.value as ClientAssignableRole)}
@@ -57,37 +68,24 @@ export function AccessDeniedView({
           <option value="fire_ems">Fire / EMS</option>
           <option value="civilian">Civilian (Denied)</option>
         </select>
-        <input className="lc-mdt-input" type="password" placeholder="Pairing Token" value={pairingToken} onChange={(e) => setPairingToken(e.target.value)} />
-        <input className="lc-mdt-input" placeholder="Firebase RTDB URL" value={dbUrl} onChange={(e) => setDbUrl(e.target.value)} />
-        <input className="lc-mdt-input" placeholder="Firebase Web API Key" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
-        <input className="lc-mdt-input" placeholder="Auth Domain" value={authDomain} onChange={(e) => setAuthDomain(e.target.value)} />
-        <input className="lc-mdt-input" placeholder="Project ID" value={projectId} onChange={(e) => setProjectId(e.target.value)} />
-        <input className="lc-mdt-input" placeholder="App ID" value={appId} onChange={(e) => setAppId(e.target.value)} />
         <LcButton
           onClick={async () => {
             setError(null);
             try {
               onUpdate(
-                await api.savePairing({
-                  uid,
+                await api.joinServer({
                   username,
+                  serverCode,
+                  inviteCode,
                   role,
-                  pairingToken,
-                  firebaseConfig: {
-                    apiKey,
-                    authDomain,
-                    databaseURL: dbUrl,
-                    projectId,
-                    appId,
-                  },
                 }),
               );
             } catch (err) {
-              setError(err instanceof Error ? err.message : 'Invalid pairing credentials.');
+              setError(err instanceof Error ? err.message : 'Could not join server. Check your codes.');
             }
           }}
         >
-          Save Responder Pairing
+          Join Server
         </LcButton>
       </LcCard>
     </div>

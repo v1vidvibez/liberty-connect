@@ -9,19 +9,13 @@ interface SetupWizardProps {
 }
 
 export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardProps) {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [fbConfig, setFbConfig] = useState({
-    apiKey: snapshot.firebaseConfig?.apiKey ?? '',
-    authDomain: snapshot.firebaseConfig?.authDomain ?? '',
-    databaseURL: snapshot.firebaseConfig?.databaseURL ?? '',
-    projectId: snapshot.firebaseConfig?.projectId ?? '',
-    appId: snapshot.firebaseConfig?.appId ?? '',
-  });
-  const [authMode, setAuthMode] = useState<'anonymous' | 'email_password'>('email_password');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [serverName, setServerName] = useState(
+    snapshot.serverConfig.serverName === 'Liberty Connect Private Server'
+      ? ''
+      : snapshot.serverConfig.serverName,
+  );
   const [serverKey, setServerKey] = useState('');
-  const [testCmd, setTestCmd] = useState(':h Liberty Connect Trusted IP verification');
   const [inviteUsername, setInviteUsername] = useState('');
   const [inviteDeviceType, setInviteDeviceType] = useState<'phone' | 'tablet' | 'any'>('any');
   const [issuedCode, setIssuedCode] = useState<string | null>(null);
@@ -29,20 +23,18 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function handleFirebaseConnect() {
+  async function handleQuickStart() {
+    if (serverName.trim().length < 2) {
+      setErrorMsg('Please enter your server name.');
+      return;
+    }
     setBusy(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const res = await api.connectFirebase({
-        config: fbConfig,
-        authSecret:
-          authMode === 'email_password'
-            ? { mode: 'email_password', email, password }
-            : { mode: 'anonymous' },
-      });
+      const res = await api.quickStartServer(serverName.trim());
       await onRefresh();
-      setStatusMsg(`Connected to Firebase RTDB (Host UID: ${res.uid}).`);
+      setStatusMsg(`Server created! Share Server Code ${res.serverId} with your players.`);
       setStep(2);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -61,7 +53,7 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
       setServerKey('');
       await onRefresh();
       setStatusMsg(
-        `ER:LC v2 verified: ${info.serverName} (${info.currentPlayers}/${info.maxPlayers} players).`,
+        `Connected to ${info.serverName} (${info.currentPlayers}/${info.maxPlayers} players online).`,
       );
       setStep(3);
     } catch (err) {
@@ -71,34 +63,14 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
     }
   }
 
-  async function handleSkipStandalone() {
+  async function handleSkipKey() {
     setBusy(true);
     setErrorMsg(null);
     try {
       await api.skipToStandalone();
       await onRefresh();
-      setStatusMsg(
-        'Standalone / Firebase-Only Companion Mode enabled. You can add an ER:LC Server-Key later.',
-      );
-      setStep(4);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleTestTrustedIp() {
-    setBusy(true);
-    setErrorMsg(null);
-    setStatusMsg(null);
-    try {
-      const receipt = await api.executeCommand(testCmd);
-      await onRefresh();
-      setStatusMsg(
-        `API Accepted (${receipt.receiptId}). Check in-game server chat/log to confirm visible effect.`,
-      );
-      setStep(4);
+      setStatusMsg('Ready to use without an ER:LC key. You can add one anytime in Settings.');
+      setStep(3);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -118,7 +90,7 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
       });
       setIssuedCode(issued.code);
       await onRefresh();
-      setStatusMsg(`Invite generated for ${issued.username} (valid 15 minutes, single-use).`);
+      setStatusMsg(`Invite ready for ${issued.username} (expires in 15 minutes).`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -133,22 +105,16 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
   }
 
   return (
-    <section className="lc-card" aria-label="First-Run Host Setup Wizard">
+    <section className="lc-card" aria-label="Quick Server Setup">
       <div className="lc-row">
-        <h2>Host First-Run Setup Wizard</h2>
-        <span className="lc-badge">
-          Vault:{' '}
-          {snapshot.vaultStatus.encryptionAvailable
-            ? 'Windows DPAPI (safeStorage)'
-            : 'Session-only (OS encryption unavailable)'}
-        </span>
+        <h2>Quick Server Setup</h2>
+        {snapshot.serverId && <span className="lc-badge">Server Code: {snapshot.serverId}</span>}
       </div>
 
       <div className="lc-wizard-steps" role="tablist" aria-label="Setup steps">
-        <div className={`lc-wizard-step ${step === 1 ? 'active' : ''}`}>1. Firebase Spark RTDB</div>
-        <div className={`lc-wizard-step ${step === 2 ? 'active' : ''}`}>2. ER:LC Server-Key</div>
-        <div className={`lc-wizard-step ${step === 3 ? 'active' : ''}`}>3. Trusted IP (4000)</div>
-        <div className={`lc-wizard-step ${step === 4 ? 'active' : ''}`}>4. First Pairing Invite</div>
+        <div className={`lc-wizard-step ${step === 1 ? 'active' : ''}`}>1. Name Your Server</div>
+        <div className={`lc-wizard-step ${step === 2 ? 'active' : ''}`}>2. ER:LC Link (Optional)</div>
+        <div className={`lc-wizard-step ${step === 3 ? 'active' : ''}`}>3. Invite Players</div>
       </div>
 
       {errorMsg && (
@@ -165,102 +131,27 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
       {step === 1 && (
         <div>
           <p className="lc-subtitle">
-            Connect your free Firebase Spark project (Realtime Database + Auth). Phone and Tablet
-            operate directly against Firebase even when this Host PC is closed.
+            Enter a name for your private server to get started. Players will still be able to use
+            Phone and Tablet even when you close this window.
           </p>
-          <div className="lc-grid">
-            <div className="lc-field">
-              <label htmlFor="fb-api-key">Firebase Web API Key</label>
-              <input
-                id="fb-api-key"
-                className="lc-input"
-                value={fbConfig.apiKey}
-                onChange={(e) => setFbConfig({ ...fbConfig, apiKey: e.target.value })}
-              />
-            </div>
-            <div className="lc-field">
-              <label htmlFor="fb-db-url">Realtime Database URL (https://...)</label>
-              <input
-                id="fb-db-url"
-                className="lc-input"
-                value={fbConfig.databaseURL}
-                onChange={(e) => setFbConfig({ ...fbConfig, databaseURL: e.target.value })}
-              />
-            </div>
-            <div className="lc-field">
-              <label htmlFor="fb-auth-domain">Auth Domain</label>
-              <input
-                id="fb-auth-domain"
-                className="lc-input"
-                value={fbConfig.authDomain}
-                onChange={(e) => setFbConfig({ ...fbConfig, authDomain: e.target.value })}
-              />
-            </div>
-            <div className="lc-field">
-              <label htmlFor="fb-project-id">Project ID</label>
-              <input
-                id="fb-project-id"
-                className="lc-input"
-                value={fbConfig.projectId}
-                onChange={(e) => setFbConfig({ ...fbConfig, projectId: e.target.value })}
-              />
-            </div>
-            <div className="lc-field">
-              <label htmlFor="fb-app-id">App ID</label>
-              <input
-                id="fb-app-id"
-                className="lc-input"
-                value={fbConfig.appId}
-                onChange={(e) => setFbConfig({ ...fbConfig, appId: e.target.value })}
-              />
-            </div>
-            <div className="lc-field">
-              <label htmlFor="fb-auth-mode">Host Auth Mode</label>
-              <select
-                id="fb-auth-mode"
-                className="lc-select"
-                value={authMode}
-                onChange={(e) =>
-                  setAuthMode(e.target.value as 'anonymous' | 'email_password')
-                }
-              >
-                <option value="email_password">Email &amp; Password (Recommended)</option>
-                <option value="anonymous">Anonymous Auth</option>
-              </select>
-            </div>
-            {authMode === 'email_password' && (
-              <>
-                <div className="lc-field">
-                  <label htmlFor="fb-email">Host Owner Email</label>
-                  <input
-                    id="fb-email"
-                    className="lc-input"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </div>
-                <div className="lc-field">
-                  <label htmlFor="fb-password">Host Owner Password</label>
-                  <input
-                    id="fb-password"
-                    className="lc-input"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </div>
-              </>
-            )}
+          <div className="lc-field">
+            <label htmlFor="wiz-server-name">Server Name</label>
+            <input
+              id="wiz-server-name"
+              className="lc-input"
+              placeholder="e.g. Liberty County Roleplay"
+              value={serverName}
+              onChange={(e) => setServerName(e.target.value)}
+            />
           </div>
           <div className="lc-row">
             <button
               type="button"
               className="lc-btn"
               disabled={busy}
-              onClick={() => void handleFirebaseConnect()}
+              onClick={() => void handleQuickStart()}
             >
-              Verify &amp; Connect Firebase
+              Create Server
             </button>
             <button
               type="button"
@@ -276,8 +167,9 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
       {step === 2 && (
         <div>
           <p className="lc-subtitle">
-            Find your key in-game under <strong>Server Settings -&gt; ER:LC API</strong>. The key
-            never leaves this Host PC and is encrypted with Windows DPAPI (<code>safeStorage</code>).
+            Want live in-game player locations and remote commands? Paste your key from{' '}
+            <strong>Server Settings -&gt; ER:LC API</strong> in-game. It stays encrypted on this PC
+            only.
           </p>
           <div className="lc-field">
             <label htmlFor="erlc-server-key">ER:LC Server-Key (Optional)</label>
@@ -285,7 +177,7 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
               id="erlc-server-key"
               className="lc-input"
               type="password"
-              placeholder="Paste ER:LC Server-Key (never shown again after save)"
+              placeholder="Paste ER:LC Server-Key"
               value={serverKey}
               onChange={(e) => setServerKey(e.target.value)}
             />
@@ -297,15 +189,15 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
               disabled={busy || !serverKey.trim()}
               onClick={() => void handleSaveAndTestKey()}
             >
-              Save Key &amp; Test GET /v2/server
+              Save &amp; Connect ER:LC
             </button>
             <button
               type="button"
               className="lc-btn lc-btn-secondary"
               disabled={busy}
-              onClick={() => void handleSkipStandalone()}
+              onClick={() => void handleSkipKey()}
             >
-              Skip to Standalone Companion Mode
+              Skip (Use Without Key)
             </button>
           </div>
         </div>
@@ -314,50 +206,15 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
       {step === 3 && (
         <div>
           <p className="lc-subtitle">
-            Optional Remote Command Check: ER:LC returns <strong>Error 4000</strong> if Remote
-            Server Management / Trusted IP is not enabled for this PC in your ER:LC Server
-            Settings. Commands are never auto-retried on failure.
-          </p>
-          <div className="lc-field">
-            <label htmlFor="trusted-ip-cmd">Single-Line Verification Command</label>
-            <input
-              id="trusted-ip-cmd"
-              className="lc-input"
-              value={testCmd}
-              onChange={(e) => setTestCmd(e.target.value)}
-            />
-          </div>
-          <div className="lc-row">
-            <button
-              type="button"
-              className="lc-btn"
-              disabled={busy}
-              onClick={() => void handleTestTrustedIp()}
-            >
-              Send Verification Command
-            </button>
-            <button
-              type="button"
-              className="lc-btn lc-btn-secondary"
-              onClick={() => setStep(4)}
-            >
-              Continue Without Testing Commands
-            </button>
-          </div>
-        </div>
-      )}
-
-      {step === 4 && (
-        <div>
-          <p className="lc-subtitle">
-            Generate a single-use expiring invite code bound to an exact in-game Roblox username.
+            Create an invite code for a player by typing their exact Roblox username.
           </p>
           <div className="lc-grid">
             <div className="lc-field">
-              <label htmlFor="wiz-username">Exact Roblox Username</label>
+              <label htmlFor="wiz-username">Roblox Username</label>
               <input
                 id="wiz-username"
                 className="lc-input"
+                placeholder="e.g. OfficerAlex"
                 value={inviteUsername}
                 onChange={(e) => setInviteUsername(e.target.value)}
               />
@@ -379,7 +236,7 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
             </div>
           </div>
           {issuedCode && (
-            <div className="lc-code-box" aria-label="Generated pairing code">
+            <div className="lc-code-box" aria-label="Generated invite code">
               {issuedCode}
             </div>
           )}
@@ -397,7 +254,7 @@ export function SetupWizard({ api, snapshot, onRefresh, onClose }: SetupWizardPr
               className="lc-btn lc-btn-secondary"
               onClick={() => void handleFinish()}
             >
-              Finish Setup &amp; Open Manager
+              Open Manager
             </button>
           </div>
         </div>

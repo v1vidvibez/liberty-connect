@@ -10,6 +10,7 @@ import {
   RtdbPaths,
   UnitStatusSchema,
   can,
+  isCloudConfigReady,
   type ActorContext,
   type ClientAssignableRole,
   type CommandReceipt,
@@ -20,6 +21,7 @@ import {
   type MdtRecord,
   type PlayerTelemetryDto,
   type RecordKind,
+  type SharedCloudConfig,
   type StateStore,
   type UnitStatus,
 } from '@liberty-connect/protocol';
@@ -299,6 +301,50 @@ export class TabletController {
     this.username = input.username;
     this.role = input.role;
     this.firebaseConnected = true;
+  }
+
+  joinServer(
+    input: {
+      username: string;
+      serverCode: string;
+      inviteCode: string;
+      role?: ClientAssignableRole | undefined;
+    },
+    sharedCloud?: SharedCloudConfig | null,
+  ): void {
+    const cleanUser = input.username.trim();
+    const cleanServer = input.serverCode.trim().toUpperCase();
+    const cleanInvite = input.inviteCode.trim().toUpperCase();
+    const slug = cleanUser.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'responder';
+    const uid = `responder-${slug}-${randomBytes(3).toString('hex')}`;
+    const assignedRole: ClientAssignableRole = input.role ?? 'police';
+    const cloudReady = isCloudConfigReady(sharedCloud);
+    const firebaseConfig = cloudReady && sharedCloud
+      ? {
+          apiKey: sharedCloud.apiKey,
+          authDomain: sharedCloud.authDomain,
+          databaseURL: sharedCloud.databaseURL,
+          projectId: sharedCloud.projectId,
+          appId: sharedCloud.appId,
+        }
+      : {
+          apiKey: 'local-standalone',
+          authDomain: 'local-standalone',
+          databaseURL: 'https://local-standalone.invalid',
+          projectId: cleanServer.toLowerCase(),
+          appId: 'local-standalone',
+        };
+    this.vault.setPairingCredentials({
+      uid,
+      username: cleanUser,
+      role: assignedRole,
+      pairingToken: `${cleanServer}:${cleanInvite}`,
+      firebaseConfig,
+    });
+    this.uid = uid;
+    this.username = cleanUser;
+    this.role = assignedRole;
+    this.firebaseConnected = cloudReady;
   }
 
   setTheme(theme: 'dark' | 'light'): void {

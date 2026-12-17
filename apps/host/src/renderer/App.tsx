@@ -4,7 +4,7 @@ import { SetupWizard } from './components/SetupWizard.js';
 import { getHostBridge, type HostSnapshotView } from './types.js';
 
 export function App() {
-  const [readyLabel, setReadyLabel] = useState('Initializing hardened shell...');
+  const [readyAppId, setReadyAppId] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<HostSnapshotView | null>(null);
   const [showWizard, setShowWizard] = useState(false);
 
@@ -22,16 +22,13 @@ export function App() {
     let active = true;
     async function boot() {
       const bridge = getHostBridge();
-      if (!bridge) {
-        if (active) setReadyLabel('Bridge unavailable');
-        return;
-      }
+      if (!bridge) return;
       const info = await bridge.getRuntimeInfo();
       const snap = await bridge.host.getSnapshot();
       if (!active) return;
       setSnapshot(snap);
       setShowWizard(!snap.wizardCompleted);
-      setReadyLabel(`Ready (${info.appId}, protocol v${info.protocolVersion})`);
+      setReadyAppId(info.appId);
     }
     void boot();
     return () => {
@@ -46,9 +43,9 @@ export function App() {
       <header className="lc-topbar">
         <div className="lc-brand">
           <div>
-            <h1>Liberty Connect — Host Studio</h1>
+            <h1>Liberty Connect — Server Manager</h1>
             <p className="lc-subtitle">
-              Host-Local Manager (loopback IPC only — never exposed remotely)
+              {snapshot?.serverConfig.serverName ?? 'Configure your server in seconds'}
             </p>
           </div>
         </div>
@@ -56,17 +53,17 @@ export function App() {
           <span
             className={`lc-badge ${snapshot?.firebaseConnected ? 'lc-badge-ok' : 'lc-badge-warn'}`}
           >
-            {snapshot?.firebaseConnected ? 'Firebase Connected' : 'Firebase Disconnected'}
+            {snapshot?.firebaseConnected ? 'Online' : 'Offline / Local'}
           </span>
           <span className="lc-badge">
-            {snapshot?.bridgeBanner ?? 'ER:LC Live Feed: Standby (Host closed)'}
+            {snapshot?.pollingActive ? 'ER:LC Live' : 'ER:LC Standby'}
           </span>
           <button
             type="button"
             className="lc-btn lc-btn-secondary"
             onClick={() => setShowWizard((prev) => !prev)}
           >
-            {showWizard ? 'Back to Manager' : 'Setup Wizard'}
+            {showWizard ? 'Back to Manager' : 'Setup'}
           </button>
         </div>
       </header>
@@ -84,13 +81,15 @@ export function App() {
             <ManagerDashboard api={api} snapshot={snapshot} onRefresh={refresh} />
           )
         ) : (
-          <div className="lc-card">Loading Host Studio...</div>
+          <div className="lc-card">Loading Liberty Connect...</div>
         )}
       </main>
 
       <footer className="lc-footer">
-        <span id="status">{readyLabel}</span>
-        <span>Liberty Connect — Proprietary</span>
+        <span id="status" data-app-ready={readyAppId ?? ''}>
+          {readyAppId ? 'Connected' : 'Starting...'}
+        </span>
+        <span>Liberty Connect</span>
       </footer>
     </div>
   );

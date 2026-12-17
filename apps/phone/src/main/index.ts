@@ -14,7 +14,9 @@ import {
   CallStateSchema,
   EmergencyServiceTargetSchema,
   PROTOCOL_VERSION,
+  SharedCloudConfigSchema,
 } from '@liberty-connect/protocol';
+import cloudConfigRaw from '../../../../assets/cloud-config.json';
 import { DiskLocalMediaStore } from './localMediaStore.js';
 import { PhoneController } from './phoneStore.js';
 import {
@@ -433,6 +435,19 @@ function registerPhoneIpc(ctrl: PhoneController, media: DiskLocalMediaStore): vo
       })
       .parse(raw);
     ctrl.savePairingCredentials(parsed);
+    return ctrl.getSnapshot();
+  });
+
+  ipcMain.handle('lc:phone:joinServer', (_e, raw: unknown) => {
+    const parsed = z
+      .object({
+        username: z.string().trim().min(2).max(32),
+        serverCode: z.string().trim().min(2).max(32),
+        inviteCode: z.string().trim().min(4).max(32),
+      })
+      .parse(raw);
+    const sharedCloud = SharedCloudConfigSchema.safeParse(cloudConfigRaw);
+    ctrl.joinServer(parsed, sharedCloud.success ? sharedCloud.data : null);
     return ctrl.getSnapshot();
   });
 

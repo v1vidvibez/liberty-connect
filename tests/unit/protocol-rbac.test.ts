@@ -86,14 +86,21 @@ describe('Firebase RTDB Rules & InMemoryStateStore Isolation', () => {
   it('parses database.rules.json and verifies fail-closed root and role-scoped rules', () => {
     const rulesPath = path.resolve(process.cwd(), 'database.rules.json');
     const raw = JSON.parse(fs.readFileSync(rulesPath, 'utf8')) as {
-      rules: Record<string, Record<string, unknown>>;
+      rules: {
+        '.read': boolean;
+        '.write': boolean;
+        servers?: {
+          $serverId?: Record<string, Record<string, unknown>>;
+        };
+      };
     };
     expect(raw.rules['.read']).toBe(false);
     expect(raw.rules['.write']).toBe(false);
-    expect(raw.rules.police?.['.read']).toContain("role').val() == 'police'");
-    expect(raw.rules.fire_ems?.['.read']).toContain("role').val() == 'fire_ems'");
-    expect(raw.rules.invites).toBeDefined();
-    expect(raw.rules.mediaRelay).toBeDefined();
+    const serverScope = raw.rules.servers?.$serverId;
+    expect(serverScope?.police?.['.read']).toContain("role').val() == 'police'");
+    expect(serverScope?.fire_ems?.['.read']).toContain("role').val() == 'fire_ems'");
+    expect(serverScope?.invites).toBeDefined();
+    expect(serverScope?.mediaRelay).toBeDefined();
   });
 
   it('blocks civilians from reading/writing police, fire_ems, invites, and other user paths in StateStore', async () => {

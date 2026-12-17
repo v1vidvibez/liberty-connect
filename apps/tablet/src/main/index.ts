@@ -5,8 +5,10 @@ import {
   ClientAssignableRoleSchema,
   PROTOCOL_VERSION,
   RecordKindSchema,
+  SharedCloudConfigSchema,
   UnitStatusSchema,
 } from '@liberty-connect/protocol';
+import cloudConfigRaw from '../../../../assets/cloud-config.json';
 import { TabletController } from './tabletController.js';
 import { createElectronTabletVault } from './tabletVault.js';
 
@@ -207,6 +209,20 @@ function registerTabletIpc(ctrl: TabletController): void {
       })
       .parse(raw);
     ctrl.savePairingCredentials(parsed);
+    return ctrl.getSnapshot();
+  });
+
+  ipcMain.handle('lc:tablet:joinServer', (_e, raw: unknown) => {
+    const parsed = z
+      .object({
+        username: z.string().trim().min(2).max(32),
+        serverCode: z.string().trim().min(2).max(32),
+        inviteCode: z.string().trim().min(4).max(32),
+        role: ClientAssignableRoleSchema.optional(),
+      })
+      .parse(raw);
+    const sharedCloud = SharedCloudConfigSchema.safeParse(cloudConfigRaw);
+    ctrl.joinServer(parsed, sharedCloud.success ? sharedCloud.data : null);
     return ctrl.getSnapshot();
   });
 }

@@ -43,12 +43,12 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
       <nav className="lc-tabs" aria-label="Manager sections">
         {(
           [
-            ['overview', 'Feed & Status'],
-            ['devices', 'Devices & Invites'],
-            ['wallet', 'Wallet / RP Studio'],
-            ['commands', 'Command Audit Log'],
-            ['apps', 'Custom Apps (.lcapp.html)'],
-            ['calibration', 'Map Calibration'],
+            ['overview', 'Overview'],
+            ['devices', 'Players & Invites'],
+            ['wallet', 'RP Wallet'],
+            ['commands', 'Commands'],
+            ['apps', 'Mini-Apps'],
+            ['calibration', 'Map Sync'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -76,13 +76,16 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
       {tab === 'overview' && (
         <div className="lc-grid">
           <div className="lc-card">
-            <h2>Official ER:LC v2 Feed</h2>
+            <h2>Live Server Status</h2>
             <p>
-              <strong>State:</strong>{' '}
+              <strong>Server Code:</strong> {snapshot.serverId ?? 'Not created yet'}
+            </p>
+            <p>
+              <strong>Live Sync:</strong>{' '}
               {snapshot.pollingActive
-                ? 'Polling Active'
+                ? 'Active'
                 : snapshot.standaloneMode
-                  ? 'Standalone / Firebase-Only Mode'
+                  ? 'Standalone Mode'
                   : 'Standby'}
             </p>
             <p>
@@ -100,7 +103,8 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
             </p>
             {snapshot.erlcTelemetry.lastErrorCode === 4000 && (
               <div className="lc-alert lc-alert-error">
-                ER:LC Error 4000: Trusted IP / Remote Server Management authorization required.
+                ER:LC Error 4000: Enable Remote Server Management / Trusted IP in ER:LC Server
+                Settings.
               </div>
             )}
             <div className="lc-row">
@@ -110,11 +114,11 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                 onClick={() =>
                   void runAction(async () => {
                     await api.startPolling();
-                    setNotice('Started ER:LC v2 polling.');
+                    setNotice('Live sync started.');
                   })
                 }
               >
-                Start Polling
+                Start Live Sync
               </button>
               <button
                 type="button"
@@ -122,11 +126,11 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                 onClick={() =>
                   void runAction(async () => {
                     await api.stopPolling();
-                    setNotice('Stopped ER:LC v2 polling.');
+                    setNotice('Live sync paused.');
                   })
                 }
               >
-                Stop Polling
+                Pause Sync
               </button>
               <button
                 type="button"
@@ -135,27 +139,21 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                   void runAction(async () => {
                     const info = await api.testErlcConnection();
                     setNotice(
-                      `Live sync verified: ${info.serverName} (${info.currentPlayers}/${info.maxPlayers}).`,
+                      `Connected to ${info.serverName} (${info.currentPlayers}/${info.maxPlayers}).`,
                     );
                   })
                 }
               >
-                Test Sync
+                Test Connection
               </button>
             </div>
           </div>
 
           <div className="lc-card">
-            <h2>Server-Key Vault (Host Only)</h2>
+            <h2>ER:LC Server-Key</h2>
             <p>
-              <strong>Encryption:</strong>{' '}
-              {snapshot.vaultStatus.encryptionAvailable
-                ? 'Windows DPAPI (safeStorage)'
-                : 'Memory-Only (OS encryption unavailable)'}
-            </p>
-            <p>
-              <strong>Key Status:</strong>{' '}
-              {snapshot.vaultStatus.hasServerKey ? 'Configured (hidden)' : 'Not set'}
+              <strong>Status:</strong>{' '}
+              {snapshot.vaultStatus.hasServerKey ? 'Saved securely on this PC' : 'Not set'}
             </p>
             <div className="lc-field">
               <label htmlFor="mgr-server-key">Set / Replace Server-Key</label>
@@ -176,7 +174,7 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                   void runAction(async () => {
                     await api.setServerKey(newKey);
                     setNewKey('');
-                    setNotice('Server-Key stored securely.');
+                    setNotice('Server-Key saved.');
                   })
                 }
               >
@@ -188,11 +186,11 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                 onClick={() =>
                   void runAction(async () => {
                     await api.clearServerKey();
-                    setNotice('Server-Key cleared.');
+                    setNotice('Server-Key removed.');
                   })
                 }
               >
-                Clear Key
+                Remove Key
               </button>
             </div>
           </div>
@@ -202,9 +200,9 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
       {tab === 'devices' && (
         <div className="lc-grid">
           <div className="lc-card">
-            <h2>Generate Expiring Pairing Invite</h2>
+            <h2>Invite a Player</h2>
             <div className="lc-field">
-              <label htmlFor="inv-user">Exact Roblox Username</label>
+              <label htmlFor="inv-user">Roblox Username</label>
               <input
                 id="inv-user"
                 className="lc-input"
@@ -247,9 +245,9 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
           </div>
 
           <div className="lc-card">
-            <h2>Paired Devices &amp; Role Editor</h2>
+            <h2>Paired Players &amp; Roles</h2>
             {snapshot.pairedDevices.length === 0 ? (
-              <p className="lc-subtitle">No paired devices yet.</p>
+              <p className="lc-subtitle">No players paired yet.</p>
             ) : (
               <table className="lc-table">
                 <thead>
@@ -294,11 +292,11 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                           onClick={() =>
                             void runAction(async () => {
                               await api.revokeDevice(dev.uid);
-                              setNotice(`Revoked ${dev.username}.`);
+                              setNotice(`Removed ${dev.username}.`);
                             })
                           }
                         >
-                          Revoke
+                          Remove
                         </button>
                       </td>
                     </tr>
@@ -312,13 +310,13 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
 
       {tab === 'wallet' && (
         <div className="lc-card">
-          <h2>Companion Roleplay Points Studio</h2>
+          <h2>Roleplay Points Manager</h2>
           <p className="lc-subtitle">
             Companion Roleplay Points — not Roblox Robux or real currency.
           </p>
           <div className="lc-grid">
             <div className="lc-field">
-              <label htmlFor="wal-uid">Recipient Device UID</label>
+              <label htmlFor="wal-uid">Player ID</label>
               <input
                 id="wal-uid"
                 className="lc-input"
@@ -327,7 +325,7 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
               />
             </div>
             <div className="lc-field">
-              <label htmlFor="wal-amt">Grant Amount</label>
+              <label htmlFor="wal-amt">Amount</label>
               <input
                 id="wal-amt"
                 type="number"
@@ -337,7 +335,7 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
               />
             </div>
             <div className="lc-field">
-              <label htmlFor="wal-memo">Memo</label>
+              <label htmlFor="wal-memo">Reason</label>
               <input
                 id="wal-memo"
                 className="lc-input"
@@ -357,18 +355,18 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                   amount: Number(walletAmount),
                   memo: walletMemo,
                 });
-                setNotice(`Granted ${walletAmount} RP points to ${walletUid}.`);
+                setNotice(`Sent ${walletAmount} RP points to ${walletUid}.`);
               })
             }
           >
-            Issue RP Points Grant
+            Send RP Points
           </button>
         </div>
       )}
 
       {tab === 'commands' && (
         <div className="lc-card">
-          <h2>Command Execution &amp; Honesty Audit Log</h2>
+          <h2>Server Commands &amp; History</h2>
           <div className="lc-row">
             <input
               aria-label="Remote command"
@@ -382,20 +380,20 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
               onClick={() =>
                 void runAction(async () => {
                   const r = await api.executeCommand(cmdText);
-                  setNotice(`Command submitted (${r.receiptId}).`);
+                  setNotice(`Command sent (${r.receiptId}).`);
                 })
               }
             >
-              Execute
+              Send Command
             </button>
           </div>
           <table className="lc-table">
             <thead>
               <tr>
                 <th>Command</th>
-                <th>API Accepted</th>
-                <th>Command Log</th>
-                <th>In-Game Effect</th>
+                <th>Accepted</th>
+                <th>In Command Log</th>
+                <th>In-Game Status</th>
               </tr>
             </thead>
             <tbody>
@@ -403,8 +401,8 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                 <tr key={r.receiptId}>
                   <td>{r.command}</td>
                   <td>{r.apiAccepted ? 'Yes' : `No (${r.erlcErrorCode ?? 'Err'})`}</td>
-                  <td>{r.observedInCommandLog ? 'Observed' : 'Pending'}</td>
-                  <td>{r.inGameVisibleEffectVerified ? 'Confirmed' : 'Unverified'}</td>
+                  <td>{r.observedInCommandLog ? 'Yes' : 'Pending'}</td>
+                  <td>{r.inGameVisibleEffectVerified ? 'Confirmed' : 'Unconfirmed'}</td>
                 </tr>
               ))}
             </tbody>
@@ -415,9 +413,9 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
       {tab === 'apps' && (
         <div className="lc-grid">
           <div className="lc-card">
-            <h2>Approved Outbound Domain Allowlist</h2>
+            <h2>Allowed Web Domains</h2>
             <div className="lc-field">
-              <label htmlFor="dom-list">Comma-Separated Public HTTPS Domains</label>
+              <label htmlFor="dom-list">Comma-Separated Public Domains</label>
               <input
                 id="dom-list"
                 className="lc-input"
@@ -435,18 +433,18 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                     .map((s) => s.trim())
                     .filter(Boolean);
                   await api.updateServerConfig({ approvedCustomAppDomains: list });
-                  setNotice('Saved approved custom app domain allowlist.');
+                  setNotice('Saved allowed domains.');
                 })
               }
             >
-              Save Allowlist
+              Save Domains
             </button>
 
-            <h3>Published Custom Apps ({snapshot.customApps.length})</h3>
+            <h3>Published Mini-Apps ({snapshot.customApps.length})</h3>
             {snapshot.customApps.map((app) => (
               <div key={app.appId} className="lc-row">
                 <span>
-                  <strong>{app.name}</strong> v{app.version} ({app.appId})
+                  <strong>{app.name}</strong> v{app.version}
                 </span>
                 <button
                   type="button"
@@ -454,7 +452,7 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                   onClick={() =>
                     void runAction(async () => {
                       await api.removeCustomApp(app.appId);
-                      setNotice(`Removed ${app.appId}.`);
+                      setNotice(`Removed ${app.name}.`);
                     })
                   }
                 >
@@ -465,15 +463,15 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
           </div>
 
           <div className="lc-card">
-            <h2>Publish .lcapp.html App</h2>
+            <h2>Publish Mini-App (.lcapp.html)</h2>
             <div className="lc-field">
-              <label htmlFor="lcapp-src">Single-File .lcapp.html Source</label>
+              <label htmlFor="lcapp-src">Paste Mini-App File</label>
               <textarea
                 id="lcapp-src"
                 className="lc-textarea"
                 value={appHtml}
                 onChange={(e) => setAppHtml(e.target.value)}
-                placeholder="Paste .lcapp.html containing <script type='application/json' id='lc-manifest'>..."
+                placeholder="Paste .lcapp.html source here..."
               />
             </div>
             <button
@@ -484,11 +482,11 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                 void runAction(async () => {
                   const pub = await api.publishCustomApp(appHtml);
                   setAppHtml('');
-                  setNotice(`Published ${pub.name} (${pub.sha256.slice(0, 12)}...).`);
+                  setNotice(`Published ${pub.name}.`);
                 })
               }
             >
-              Validate &amp; Publish App
+              Publish Mini-App
             </button>
           </div>
         </div>
@@ -496,7 +494,7 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
 
       {tab === 'calibration' && (
         <div className="lc-card">
-          <h2>Automatic Map Calibration Console</h2>
+          <h2>Automatic Map Sync</h2>
           <p>
             <strong>Status:</strong>{' '}
             <span
@@ -511,22 +509,17 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
           {snapshot.calibration.calibration ? (
             <>
               <p>
-                <strong>RMS Residual:</strong>{' '}
-                {snapshot.calibration.calibration.rmsResidualPx.toFixed(2)} px
+                <strong>Accuracy:</strong>{' '}
+                {snapshot.calibration.calibration.rmsResidualPx.toFixed(1)} px average
               </p>
               <p>
-                <strong>Max Residual:</strong>{' '}
-                {snapshot.calibration.calibration.maxResidualPx.toFixed(2)} px
-              </p>
-              <p>
-                <strong>Verified At:</strong>{' '}
+                <strong>Last Synced:</strong>{' '}
                 {new Date(snapshot.calibration.calibration.verifiedAt).toLocaleString()}
               </p>
             </>
           ) : (
             <p className="lc-subtitle">
-              {snapshot.calibration.lastReason ??
-                'Live markers and live routing remain hidden until >= 3 well-spread anchors verify.'}
+              Live player map pins stay hidden until enough road/postal points match automatically.
             </p>
           )}
           <button
@@ -535,11 +528,11 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
             onClick={() =>
               void runAction(async () => {
                 await api.resetCalibration();
-                setNotice('Calibration reset to Unverified.');
+                setNotice('Map sync reset.');
               })
             }
           >
-            Reset Calibration
+            Reset Map Sync
           </button>
         </div>
       )}

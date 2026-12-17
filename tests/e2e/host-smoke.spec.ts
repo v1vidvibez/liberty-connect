@@ -41,25 +41,26 @@ test('Host Setup Wizard & clean-boot Manager Dashboard start with zero fabricate
     await page.setViewportSize({ width: 920, height: 660 });
     await page.waitForFunction(() => {
       const el = document.getElementById('status');
-      return el !== null && (el.textContent ?? '').startsWith('Ready (host');
+      return el !== null && el.getAttribute('data-app-ready') === 'host';
     });
 
-    await expect(page.getByText('Firebase Disconnected')).toBeVisible();
-    await expect(page.getByText('ER:LC Live Feed: Standby (Host closed)')).toBeVisible();
-    await expect(page.getByText('Host First-Run Setup Wizard')).toBeVisible();
+    await expect(page.getByText('Quick Server Setup')).toBeVisible();
 
-    // Walk Setup Wizard into Standalone Companion Mode
-    await page.getByRole('button', { name: 'Skip Step' }).click();
-    await page.getByRole('button', { name: 'Skip to Standalone Companion Mode' }).click();
-    await expect(page.getByText('Standalone / Firebase-Only Companion Mode enabled.')).toBeVisible();
-    await page.getByRole('button', { name: 'Finish Setup & Open Manager' }).click();
+    // Walk Quick Server Setup into Standalone Mode
+    await page.getByLabel('Server Name').fill('Liberty Test RP');
+    await page.getByRole('button', { name: 'Create Server' }).click();
+    await page.getByRole('button', { name: 'Skip (Use Without Key)' }).click();
+    await expect(
+      page.getByText('Ready to use without an ER:LC key. You can add one anytime in Settings.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Open Manager' }).click();
 
     // Verify Manager clean state across widescreen viewport
     await page.setViewportSize({ width: 1366, height: 820 });
     await expect(page.getByText('Waiting for ER:LC Feed')).toBeVisible();
     await expect(page.getByText('0 / 0')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Map Calibration' }).click();
+    await page.getByRole('button', { name: 'Map Sync' }).click();
     await expect(page.getByText('Unverified', { exact: true })).toBeVisible();
     await expect(page.getByText('Anchors Collected: 0')).toBeVisible();
 

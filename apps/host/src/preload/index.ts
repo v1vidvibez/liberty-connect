@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('libertyConnect', {
   },
   host: {
     getSnapshot: () => ipcRenderer.invoke('lc:host:getSnapshot'),
+    quickStartServer: (serverName: string) =>
+      ipcRenderer.invoke('lc:host:quickStartServer', serverName),
     connectFirebase: (input: unknown) => ipcRenderer.invoke('lc:host:connectFirebase', input),
     setServerKey: (key: string) => ipcRenderer.invoke('lc:host:setServerKey', key),
     clearServerKey: () => ipcRenderer.invoke('lc:host:clearServerKey'),

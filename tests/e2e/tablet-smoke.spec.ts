@@ -48,7 +48,7 @@ test('Police MDT workflow, Records/BOLO edit history, Officer Tools Standby hone
     await page.setViewportSize({ width: 960, height: 700 });
     await page.waitForFunction(() => {
       const el = document.getElementById('status');
-      return el !== null && (el.textContent ?? '').startsWith('Ready (tablet');
+      return el !== null && el.getAttribute('data-app-ready') === 'tablet';
     });
 
     // Companion-only unit status selector
@@ -134,7 +134,7 @@ test('Fire/EMS Dispatch view hides Police Records & Commands', async () => {
 
     await page.waitForFunction(() => {
       const el = document.getElementById('status');
-      return el !== null && (el.textContent ?? '').startsWith('Ready (tablet');
+      return el !== null && el.getAttribute('data-app-ready') === 'tablet';
     });
 
     await expect(page.getByText('Fire / EMS Dispatch')).toBeVisible();
@@ -169,7 +169,7 @@ test('Civilian role fails closed with Access Denied screen on Tablet', async () 
 
     await page.waitForFunction(() => {
       const el = document.getElementById('status');
-      return el !== null && (el.textContent ?? '').startsWith('Ready (tablet');
+      return el !== null && el.getAttribute('data-app-ready') === 'tablet';
     });
 
     await expect(page.getByTestId('tablet-access-denied')).toBeVisible();

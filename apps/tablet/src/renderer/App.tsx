@@ -22,7 +22,7 @@ const UNIT_STATUSES: readonly UnitStatus[] = [
 ];
 
 export function App() {
-  const [readyLabel, setReadyLabel] = useState('Initializing hardened shell...');
+  const [readyAppId, setReadyAppId] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<TabletSnapshotView | null>(null);
   const [tab, setTab] = useState<TabletTab>('dispatch');
   const [globalSearch, setGlobalSearch] = useState('');
@@ -42,14 +42,13 @@ export function App() {
     async function boot() {
       const bridge = getTabletBridge();
       if (!bridge) {
-        if (active) setReadyLabel('Bridge unavailable');
         return;
       }
       const info = await bridge.getRuntimeInfo();
       const snap = await bridge.tablet.getSnapshot();
       if (!active) return;
       setSnapshot(snap);
-      setReadyLabel(`Ready (${info.appId}, protocol v${info.protocolVersion})`);
+      setReadyAppId(info.appId);
     }
     void boot();
     return () => {
@@ -77,7 +76,8 @@ export function App() {
                   : 'Responder Tablet'}
             </strong>
             <div className="lc-mdt-muted">
-              {snapshot?.username ?? 'Tablet'} • {snapshot?.hostStatus.bannerText ?? 'Standby'}
+              {snapshot?.username ?? 'Tablet'} •{' '}
+              {snapshot?.hostStatus.status === 'live' ? 'Host Live' : 'Host Offline (Still Works)'}
             </div>
           </div>
         </div>
@@ -198,7 +198,9 @@ export function App() {
       )}
 
       <footer className="lc-mdt-footer">
-        <span id="status">{readyLabel}</span>
+        <span id="status" data-app-ready={readyAppId ?? ''}>
+          {readyAppId ? 'Connected' : 'Starting...'}
+        </span>
         <span>Liberty Connect Tablet MDT</span>
       </footer>
     </div>

@@ -61,7 +61,7 @@ test('Packaged Host, Phone, and Tablet binaries boot cleanly and concurrently ou
 
       await page.waitForFunction((expectedAppId) => {
         const el = document.getElementById('status');
-        return el !== null && (el.textContent ?? '').includes(`Ready (${expectedAppId}, protocol v1)`);
+        return el !== null && el.getAttribute('data-app-ready') === expectedAppId;
       }, entry.appId);
 
       const check = await page.evaluate(async () => {
@@ -91,8 +91,7 @@ test('Packaged Host, Phone, and Tablet binaries boot cleanly and concurrently ou
       seenDirs.add(path.resolve(check.info!.userDataPath));
 
       if (entry.appId === 'host') {
-        await expect(page.getByText('Firebase Disconnected')).toBeVisible();
-        await expect(page.getByText('ER:LC Live Feed: Standby (Host closed)')).toBeVisible();
+        await expect(page.getByText('Quick Server Setup')).toBeVisible();
       } else if (entry.appId === 'tablet') {
         await expect(page.getByTestId('tablet-access-denied')).toBeVisible();
       } else if (entry.appId === 'phone') {

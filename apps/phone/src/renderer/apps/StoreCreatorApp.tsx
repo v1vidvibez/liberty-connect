@@ -236,7 +236,7 @@ export function StoreCreatorApp({
         <LcCard className="lc-stack">
           <div className="lc-row">
             <strong>Running: {runningApp.name}</strong>
-            <LcBadge tone="ok">sandbox=&quot;{LCAPP_SANDBOX_ATTR}&quot;</LcBadge>
+            <LcBadge tone="ok">Sandboxed</LcBadge>
             <LcButton variant="secondary" onClick={() => setRunningApp(null)}>
               Close App
             </LcButton>

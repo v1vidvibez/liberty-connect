@@ -3,6 +3,7 @@ import type { ClientAssignableRole, CommandReceipt, InviteRecord, PlayerTelemetr
 export interface HostSnapshotView {
   wizardCompleted: boolean;
   standaloneMode: boolean;
+  serverId: string | null;
   firebaseConnected: boolean;
   firebaseConfig: {
     apiKey: string;
@@ -66,6 +67,7 @@ export interface HostSnapshotView {
 
 export interface LibertyConnectHostApi {
   getSnapshot: () => Promise<HostSnapshotView>;
+  quickStartServer: (serverName: string) => Promise<{ serverId: string; cloudConnected: boolean }>;
   connectFirebase: (input: {
     config: {
       apiKey: string;

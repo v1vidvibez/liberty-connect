@@ -7,7 +7,9 @@ import {
   ClientAssignableRoleSchema,
   PROTOCOL_VERSION,
   ServerConfigSchema,
+  SharedCloudConfigSchema,
 } from '@liberty-connect/protocol';
+import cloudConfigRaw from '../../../../assets/cloud-config.json';
 import starterGuideRaw from '../../../../assets/map/starter-guide.json';
 import { FirebaseConfigSchema, FirebaseHostAdapter } from './firebaseAdapter.js';
 import { HostController, type HostAppSettings } from './hostController.js';
@@ -130,6 +132,12 @@ function registerHostIpc(host: HostController): void {
   }));
 
   ipcMain.handle('lc:host:getSnapshot', async () => host.getSnapshot());
+
+  ipcMain.handle('lc:host:quickStartServer', async (_event, rawName: unknown) => {
+    const serverName = z.string().trim().min(2).max(80).parse(rawName);
+    const cloudCfg = SharedCloudConfigSchema.parse(cloudConfigRaw);
+    return host.quickStartServer(serverName, cloudCfg);
+  });
 
   ipcMain.handle('lc:host:connectFirebase', async (_event, raw: unknown) => {
     const parsed = ConnectFirebaseInputSchema.parse(raw);

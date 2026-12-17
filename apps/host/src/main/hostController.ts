@@ -9,6 +9,7 @@ import {
   RtdbPaths,
   ServerConfigSchema,
   can,
+  isCloudConfigReady,
   parseAndValidateLcAppHtml,
   type ActorContext,
   type ClientAssignableRole,
@@ -17,6 +18,7 @@ import {
   type PlayerTelemetryDto,
   type PublishedCustomApp,
   type ServerConfig,
+  type SharedCloudConfig,
   type StateStore,
   type WalletLedgerEntry,
 } from '@liberty-connect/protocol';
@@ -38,6 +40,7 @@ import type { FirebaseAuthSecret, HostSecretVault, VaultStatus } from './vault.j
 export interface HostAppSettings {
   wizardCompleted: boolean;
   standaloneMode: boolean;
+  serverId: string | null;
   firebaseConfig: FirebaseConfig | null;
   serverConfig: ServerConfig;
 }
@@ -45,6 +48,7 @@ export interface HostAppSettings {
 export interface HostSnapshotView {
   wizardCompleted: boolean;
   standaloneMode: boolean;
+  serverId: string | null;
   firebaseConnected: boolean;
   firebaseConfig: FirebaseConfig | null;
   vaultStatus: VaultStatus;
@@ -135,6 +139,7 @@ export class HostController {
     this.settings = {
       wizardCompleted: deps.initialSettings?.wizardCompleted ?? false,
       standaloneMode: deps.initialSettings?.standaloneMode ?? false,
+      serverId: deps.initialSettings?.serverId ?? null,
       firebaseConfig: deps.initialSettings?.firebaseConfig ?? null,
       serverConfig: deps.initialSettings?.serverConfig ?? DEFAULT_SERVER_CONFIG,
     };
@@ -188,6 +193,39 @@ export class HostController {
 
   getHostActor(): ActorContext {
     return this.hostActor;
+  }
+
+  async quickStartServer(
+    serverName: string,
+    sharedCloud?: SharedCloudConfig | null,
+  ): Promise<{ serverId: string; cloudConnected: boolean }> {
+    const cleanName = serverName.trim();
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      throw new ProtocolError(ErrorCode.E_SCHEMA, 'Server name must be 2 to 80 characters.');
+    }
+    const prefix =
+      cleanName
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .toUpperCase()
+        .slice(0, 4) || 'LCRP';
+    const suffix = randomBytes(2).toString('hex').toUpperCase();
+    const serverId = this.settings.serverId ?? `${prefix}-${suffix}`;
+
+    this.settings.serverId = serverId;
+    this.settings.serverConfig = ServerConfigSchema.parse({
+      ...this.settings.serverConfig,
+      serverName: cleanName,
+    });
+
+    let cloudConnected = false;
+    if (sharedCloud && isCloudConfigReady(sharedCloud)) {
+      await this.connectFirebase(sharedCloud, { mode: 'anonymous' });
+      cloudConnected = true;
+    } else {
+      this.settings.standaloneMode = true;
+      this.saveSettings();
+    }
+    return { serverId, cloudConnected };
   }
 
   async connectFirebase(
@@ -534,6 +572,7 @@ export class HostController {
     return {
       wizardCompleted: this.settings.wizardCompleted,
       standaloneMode: this.settings.standaloneMode,
+      serverId: this.settings.serverId,
       firebaseConnected: this.firebaseConnected,
       firebaseConfig: this.settings.firebaseConfig,
       vaultStatus: this.vault.getStatus(),

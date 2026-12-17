@@ -246,6 +246,11 @@ export interface PhoneBridgeApi {
       appId: string;
     };
   }) => Promise<PhoneSnapshotView>;
+  joinServer: (input: {
+    username: string;
+    serverCode: string;
+    inviteCode: string;
+  }) => Promise<PhoneSnapshotView>;
   importCustomAppFile: () => Promise<{ canceled: boolean; snapshot?: PhoneSnapshotView }>;
 }
 

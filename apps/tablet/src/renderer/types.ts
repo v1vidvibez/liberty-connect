@@ -138,6 +138,12 @@ export interface TabletBridgeApi {
       appId: string;
     };
   }) => Promise<TabletSnapshotView>;
+  joinServer: (input: {
+    username: string;
+    serverCode: string;
+    inviteCode: string;
+    role?: ClientAssignableRole;
+  }) => Promise<TabletSnapshotView>;
 }
 
 export interface LibertyConnectTabletBridge {

@@ -150,15 +150,14 @@ export function OnboardingFlow({
 
       {step === 3 && (
         <div className="lc-stack">
-          <h3>3. Security &amp; Privacy Architecture</h3>
+          <h3>3. Privacy &amp; Safety</h3>
           <p>
-            Only the Host app ever holds your ER:LC server API key. This Phone stores photos
-            locally in your Windows user profile and uses ephemeral Firebase relays that purge
-            after delivery.
+            Your photos stay on your PC, and shared photos are cleaned up automatically after
+            delivery. Only the server owner&apos;s Host app ever holds the ER:LC server key.
           </p>
           <p className="lc-muted">
-            When the Host PC is closed, Phone continues operating directly against Firebase RTDB
-            in Standby mode.
+            Even when the server owner&apos;s PC is offline, your Phone keeps working for messages,
+            911, maps, and utilities.
           </p>
           <div className="lc-row">
             <LcButton variant="secondary" onClick={() => setStep(2)}>
@@ -171,16 +170,16 @@ export function OnboardingFlow({
 
       {step === 4 && (
         <div className="lc-stack">
-          <h3>4. Host Connection (Optional)</h3>
+          <h3>4. Join Your Server (Optional)</h3>
           <p className="lc-muted">
-            You can connect to your server&apos;s Firebase project and pairing invite now or later
-            inside the Connection app.
+            You can join your server with a Server Code and Invite Code anytime inside the
+            Connection app.
           </p>
           <div className="lc-row">
             <LcButton variant="secondary" onClick={() => setStep(3)}>
               Back
             </LcButton>
-            <LcButton onClick={() => setStep(5)}>Skip for Standalone Use</LcButton>
+            <LcButton onClick={() => setStep(5)}>Continue</LcButton>
           </div>
         </div>
       )}

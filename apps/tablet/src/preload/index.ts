@@ -40,5 +40,6 @@ contextBridge.exposeInMainWorld('libertyConnect', {
     confirmCommandEffect: (receiptId: string) =>
       ipcRenderer.invoke('lc:tablet:confirmCommandEffect', receiptId),
     savePairing: (input: unknown) => ipcRenderer.invoke('lc:tablet:savePairing', input),
+    joinServer: (input: unknown) => ipcRenderer.invoke('lc:tablet:joinServer', input),
   },
 });

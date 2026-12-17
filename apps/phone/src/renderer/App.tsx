@@ -26,7 +26,7 @@ import {
 } from './types.js';
 
 export function App() {
-  const [readyLabel, setReadyLabel] = useState('Initializing hardened shell...');
+  const [readyAppId, setReadyAppId] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<PhoneSnapshotView | null>(null);
   const [activeApp, setActiveApp] = useState<PhoneAppId | null>(null);
   const [notifSheetOpen, setNotifSheetOpen] = useState(false);
@@ -46,14 +46,13 @@ export function App() {
     async function boot() {
       const bridge = getPhoneBridge();
       if (!bridge) {
-        if (active) setReadyLabel('Bridge unavailable');
         return;
       }
       const info = await bridge.getRuntimeInfo();
       const snap = await bridge.phone.getSnapshot();
       if (!active) return;
       setSnapshot(snap);
-      setReadyLabel(`Ready (${info.appId}, protocol v${info.protocolVersion})`);
+      setReadyAppId(info.appId);
     }
     void boot();
     return () => {
@@ -147,7 +146,7 @@ export function App() {
             <strong>Liberty Connect</strong>
             <LcBadge>{snapshot?.username ?? 'Phone'}</LcBadge>
             <LcBadge tone={snapshot?.hostStatus.status === 'live' ? 'ok' : 'warn'}>
-              {snapshot?.hostStatus.bannerText ?? 'ER:LC Live Feed: Standby (Host closed)'}
+              {snapshot?.hostStatus.status === 'live' ? 'Host Live' : 'Host Offline (Still Works)'}
             </LcBadge>
           </div>
           {snapshot?.onboardingCompleted && snapshot.unlocked && api && (
@@ -220,7 +219,9 @@ export function App() {
         </main>
 
         <footer className="lc-phone-footer">
-          <span id="status">{readyLabel}</span>
+          <span id="status" data-app-ready={readyAppId ?? ''}>
+            {readyAppId ? 'Connected' : 'Starting...'}
+          </span>
           <span>Liberty Connect Phone</span>
         </footer>
       </div>

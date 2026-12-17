@@ -52,15 +52,10 @@ export function UtilitiesApp({
   // Backup state
   const [backupJson, setBackupJson] = useState('');
 
-  // Pairing / Connection state
-  const [pairUid, setPairUid] = useState('phone-user-1');
-  const [pairUser, setPairUser] = useState(snapshot.username);
-  const [pairToken, setPairToken] = useState('');
-  const [fbUrl, setFbUrl] = useState('');
-  const [fbApiKey, setFbApiKey] = useState('');
-  const [fbProjectId, setFbProjectId] = useState('');
-  const [fbAuthDomain, setFbAuthDomain] = useState('');
-  const [fbAppId, setFbAppId] = useState('');
+  // Join Server state
+  const [joinUser, setJoinUser] = useState(snapshot.username);
+  const [joinServerCode, setJoinServerCode] = useState('');
+  const [joinInviteCode, setJoinInviteCode] = useState('');
 
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
@@ -459,48 +454,53 @@ export function UtilitiesApp({
     return (
       <LcCard className="lc-stack">
         <div className="lc-row">
-          <LcBadge tone={snapshot.firebaseConnected ? 'ok' : 'warn'}>
-            {snapshot.firebaseConnected ? 'Firebase Connected' : 'Standalone Local Mode'}
+          <LcBadge tone={snapshot.vaultStatus.hasPairingCredentials ? 'ok' : 'warn'}>
+            {snapshot.vaultStatus.hasPairingCredentials ? 'Joined Server' : 'Not Joined Yet'}
           </LcBadge>
-          <LcBadge>{snapshot.hostStatus.bannerText}</LcBadge>
-          <LcBadge>
-            Secrets: {snapshot.vaultStatus.persistenceMode === 'dpapi' ? 'DPAPI safeStorage' : 'Memory-Only'}
+          <LcBadge tone={snapshot.hostStatus.status === 'live' ? 'ok' : 'warn'}>
+            {snapshot.hostStatus.status === 'live' ? 'Host Live' : 'Host Offline (Still Works)'}
           </LcBadge>
         </div>
+        <p className="lc-muted">
+          Ask your server owner for the Server Code and your Invite Code, then click Join Server.
+        </p>
         {errMsg && <div className="lc-error-banner">{errMsg}</div>}
         {okMsg && <LcBadge tone="ok">{okMsg}</LcBadge>}
-        <input className="lc-input" placeholder="UID" value={pairUid} onChange={(e) => setPairUid(e.target.value)} />
-        <input className="lc-input" placeholder="Roblox Username" value={pairUser} onChange={(e) => setPairUser(e.target.value)} />
-        <input className="lc-input" type="password" placeholder="Pairing Token" value={pairToken} onChange={(e) => setPairToken(e.target.value)} />
-        <input className="lc-input" placeholder="Firebase RTDB URL" value={fbUrl} onChange={(e) => setFbUrl(e.target.value)} />
-        <input className="lc-input" placeholder="Firebase API Key" value={fbApiKey} onChange={(e) => setFbApiKey(e.target.value)} />
-        <input className="lc-input" placeholder="Auth Domain" value={fbAuthDomain} onChange={(e) => setFbAuthDomain(e.target.value)} />
-        <input className="lc-input" placeholder="Project ID" value={fbProjectId} onChange={(e) => setFbProjectId(e.target.value)} />
-        <input className="lc-input" placeholder="App ID" value={fbAppId} onChange={(e) => setFbAppId(e.target.value)} />
+        <input
+          className="lc-input"
+          placeholder="Roblox Username"
+          value={joinUser}
+          onChange={(e) => setJoinUser(e.target.value)}
+        />
+        <input
+          className="lc-input"
+          placeholder="Server Code (e.g. LCRP-4A1F)"
+          value={joinServerCode}
+          onChange={(e) => setJoinServerCode(e.target.value)}
+        />
+        <input
+          className="lc-input"
+          placeholder="Invite Code"
+          value={joinInviteCode}
+          onChange={(e) => setJoinInviteCode(e.target.value)}
+        />
         <LcButton
           onClick={async () => {
             setErrMsg(null);
             try {
-              const next = await api.savePairing({
-                uid: pairUid,
-                username: pairUser,
-                pairingToken: pairToken,
-                firebaseConfig: {
-                  apiKey: fbApiKey,
-                  authDomain: fbAuthDomain,
-                  databaseURL: fbUrl,
-                  projectId: fbProjectId,
-                  appId: fbAppId,
-                },
+              const next = await api.joinServer({
+                username: joinUser,
+                serverCode: joinServerCode,
+                inviteCode: joinInviteCode,
               });
-              setOkMsg('Pairing saved securely via safeStorage.');
+              setOkMsg(`Joined server ${joinServerCode.trim().toUpperCase()}!`);
               onUpdate(next);
             } catch (err) {
-              setErrMsg(err instanceof Error ? err.message : 'Invalid pairing fields.');
+              setErrMsg(err instanceof Error ? err.message : 'Could not join server. Check your codes.');
             }
           }}
         >
-          Save Pairing Credentials
+          Join Server
         </LcButton>
       </LcCard>
     );

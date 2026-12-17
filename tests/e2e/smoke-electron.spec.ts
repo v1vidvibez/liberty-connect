@@ -66,7 +66,7 @@ test('launches Host, Phone, and Tablet Electron shells concurrently with isolati
 
       await page.waitForFunction(() => {
         const el = document.getElementById('status');
-        return el !== null && (el.textContent ?? '').startsWith('Ready (');
+        return el !== null && Boolean(el.getAttribute('data-app-ready'));
       });
 
       const check = await page.evaluate(async () => {
@@ -83,7 +83,7 @@ test('launches Host, Phone, and Tablet Electron shells concurrently with isolati
           hasRequire: typeof w.require !== 'undefined',
           hasProcess: typeof w.process !== 'undefined',
           bridgeAppId: w.libertyConnect?.appId ?? null,
-          statusText: document.getElementById('status')?.textContent ?? '',
+          readyAppId: document.getElementById('status')?.getAttribute('data-app-ready') ?? '',
           info,
         };
       });
@@ -91,7 +91,7 @@ test('launches Host, Phone, and Tablet Electron shells concurrently with isolati
       expect(check.hasRequire).toBe(false);
       expect(check.hasProcess).toBe(false);
       expect(check.bridgeAppId).toBe(entry.appId);
-      expect(check.statusText).toContain(`Ready (${entry.appId}, protocol v1)`);
+      expect(check.readyAppId).toBe(entry.appId);
       expect(check.info).not.toBeNull();
       expect(check.info?.appId).toBe(entry.appId);
       expect(check.info?.sandbox).toBe(true);

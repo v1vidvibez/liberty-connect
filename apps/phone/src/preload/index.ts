@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('libertyConnect', {
     exportBackup: () => ipcRenderer.invoke('lc:phone:exportBackup'),
     importBackup: (json: string) => ipcRenderer.invoke('lc:phone:importBackup', json),
     savePairing: (input: unknown) => ipcRenderer.invoke('lc:phone:savePairing', input),
+    joinServer: (input: unknown) => ipcRenderer.invoke('lc:phone:joinServer', input),
     importCustomAppFile: () => ipcRenderer.invoke('lc:phone:importCustomAppFile'),
   },
 });

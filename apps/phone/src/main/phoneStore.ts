@@ -8,6 +8,7 @@ import {
   InMemoryStateStore,
   ProtocolError,
   canTransitionCallState,
+  isCloudConfigReady,
   parseAndValidateLcAppHtml,
   type ActorContext,
   type CallState,
@@ -17,6 +18,7 @@ import {
   type HostBridgeStatus,
   type PlayerTelemetryDto,
   type PublishedCustomApp,
+  type SharedCloudConfig,
   type StateStore,
   type WalletLedgerEntry,
 } from '@liberty-connect/protocol';
@@ -397,6 +399,43 @@ export class PhoneController {
     this.vault.setPairingCredentials(input);
     this.state.username = input.username;
     this.firebaseConnected = true;
+    this.persist();
+    return this.vault.getStatus();
+  }
+
+  joinServer(
+    input: { username: string; serverCode: string; inviteCode: string },
+    sharedCloud?: SharedCloudConfig | null,
+  ): PhoneVaultStatus {
+    const cleanUser = input.username.trim();
+    const cleanServer = input.serverCode.trim().toUpperCase();
+    const cleanInvite = input.inviteCode.trim().toUpperCase();
+    const slug = cleanUser.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'player';
+    const uid = `player-${slug}-${randomBytes(3).toString('hex')}`;
+    const cloudReady = isCloudConfigReady(sharedCloud);
+    const firebaseConfig = cloudReady && sharedCloud
+      ? {
+          apiKey: sharedCloud.apiKey,
+          authDomain: sharedCloud.authDomain,
+          databaseURL: sharedCloud.databaseURL,
+          projectId: sharedCloud.projectId,
+          appId: sharedCloud.appId,
+        }
+      : {
+          apiKey: 'local-standalone',
+          authDomain: 'local-standalone',
+          databaseURL: 'https://local-standalone.invalid',
+          projectId: cleanServer.toLowerCase(),
+          appId: 'local-standalone',
+        };
+    this.vault.setPairingCredentials({
+      uid,
+      username: cleanUser,
+      pairingToken: `${cleanServer}:${cleanInvite}`,
+      firebaseConfig,
+    });
+    this.state.username = cleanUser;
+    this.firebaseConnected = cloudReady;
     this.persist();
     return this.vault.getStatus();
   }
