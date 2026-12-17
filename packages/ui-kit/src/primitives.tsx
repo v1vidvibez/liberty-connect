@@ -1,4 +1,9 @@
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import {
+  useEffect,
+  type ButtonHTMLAttributes,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react';
 import { LcIcon } from './icons.js';
 
 export type LcThemeMode = 'dark' | 'light';
@@ -27,25 +32,35 @@ export function LcButton({
   );
 }
 
-export function LcBadge({
-  tone = 'neutral',
-  children,
-}: {
+export interface LcBadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: 'neutral' | 'ok' | 'warn' | 'danger';
   children: ReactNode;
-}) {
-  const toneClass = tone === 'neutral' ? '' : `lc-kit-badge-${tone}`;
-  return <span className={`lc-kit-badge ${toneClass}`.trim()}>{children}</span>;
 }
 
-export function LcCard({
-  children,
+export function LcBadge({
+  tone = 'neutral',
   className = '',
-}: {
+  children,
+  ...rest
+}: LcBadgeProps) {
+  const toneClass = tone === 'neutral' ? '' : `lc-kit-badge-${tone}`;
+  return (
+    <span className={`lc-kit-badge ${toneClass} ${className}`.trim()} {...rest}>
+      {children}
+    </span>
+  );
+}
+
+export interface LcCardProps extends HTMLAttributes<HTMLElement> {
   children: ReactNode;
-  className?: string;
-}) {
-  return <section className={`lc-kit-card ${className}`.trim()}>{children}</section>;
+}
+
+export function LcCard({ children, className = '', ...rest }: LcCardProps) {
+  return (
+    <section className={`lc-kit-card ${className}`.trim()} {...rest}>
+      {children}
+    </section>
+  );
 }
 
 export function LcEmptyState({

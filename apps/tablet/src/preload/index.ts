@@ -22,4 +22,23 @@ contextBridge.exposeInMainWorld('libertyConnect', {
       nodeIntegration: info.nodeIntegration,
     };
   },
+  tablet: {
+    getSnapshot: () => ipcRenderer.invoke('lc:tablet:getSnapshot'),
+    setTheme: (theme: 'dark' | 'light') => ipcRenderer.invoke('lc:tablet:setTheme', theme),
+    setUnitStatus: (status: string) => ipcRenderer.invoke('lc:tablet:setUnitStatus', status),
+    advanceIncident: (input: unknown) => ipcRenderer.invoke('lc:tablet:advanceIncident', input),
+    attachPrivateNote: (input: unknown) => ipcRenderer.invoke('lc:tablet:attachPrivateNote', input),
+    addIncidentMessage: (input: unknown) => ipcRenderer.invoke('lc:tablet:addIncidentMessage', input),
+    setMapDestination: (pin: unknown) => ipcRenderer.invoke('lc:tablet:setMapDestination', pin),
+    createRecord: (input: unknown) => ipcRenderer.invoke('lc:tablet:createRecord', input),
+    updateRecord: (input: unknown) => ipcRenderer.invoke('lc:tablet:updateRecord', input),
+    archiveRecord: (input: unknown) => ipcRenderer.invoke('lc:tablet:archiveRecord', input),
+    deleteRecord: (recordId: string) => ipcRenderer.invoke('lc:tablet:deleteRecord', recordId),
+    addShiftNote: (text: string) => ipcRenderer.invoke('lc:tablet:addShiftNote', text),
+    sendQuickDm: (input: unknown) => ipcRenderer.invoke('lc:tablet:sendQuickDm', input),
+    submitCommand: (cmd: string) => ipcRenderer.invoke('lc:tablet:submitCommand', cmd),
+    confirmCommandEffect: (receiptId: string) =>
+      ipcRenderer.invoke('lc:tablet:confirmCommandEffect', receiptId),
+    savePairing: (input: unknown) => ipcRenderer.invoke('lc:tablet:savePairing', input),
+  },
 });
