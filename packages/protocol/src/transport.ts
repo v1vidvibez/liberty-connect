@@ -8,12 +8,25 @@ export const RtdbPaths = {
   publicCalibration: () => 'public/calibration',
   publicConfig: () => 'public/config',
   publicCustomApps: () => 'public/customApps',
+  customApp: (appId: string) => `public/customApps/${appId}`,
+  publicDirectoryRoot: () => 'public/directory',
+  publicDirectory: (uid: string) => `public/directory/${uid}`,
   publicLobbyMessage: (msgId: string) => `public/lobby/${msgId}`,
   publicPresence: (uid: string) => `public/presence/${uid}`,
+  dmThread: (threadId: string) => `dmThreads/${threadId}`,
+  dmThreadMembers: (threadId: string) => `dmThreads/${threadId}/members`,
+  dmMessage: (threadId: string, msgId: string) => `dmThreads/${threadId}/messages/${msgId}`,
+  call: (callId: string) => `calls/${callId}`,
+  incident911: (incidentId: string) => `incidents911/${incidentId}`,
+  incident911Message: (incidentId: string, msgId: string) => `incidents911/${incidentId}/messages/${msgId}`,
+  walletLedgerRoot: () => 'walletLedger',
+  walletLedgerEntry: (txId: string) => `walletLedger/${txId}`,
   policeRoot: () => 'police',
+  policeUnit: (uid: string) => `police/units/${uid}`,
   policeIncident: (incidentId: string) => `police/incidents/${incidentId}`,
   policeRecord: (recordId: string) => `police/records/${recordId}`,
   fireEmsRoot: () => 'fire_ems',
+  fireEmsUnit: (uid: string) => `fire_ems/units/${uid}`,
   fireEmsIncident: (incidentId: string) => `fire_ems/incidents/${incidentId}`,
   userRoot: (uid: string) => `users/${uid}`,
   userWallet: (uid: string) => `users/${uid}/wallet`,
@@ -183,6 +196,158 @@ export class InMemoryStateStore implements StateStore {
       throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Host permission required for public path.');
     }
 
+    if (top === 'dmThreads') {
+      const threadId = segments[1];
+      if (!threadId) {
+        if (isHost) return;
+        throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Cannot enumerate all DM threads.');
+      }
+      const existingThread = this.getRaw(['dmThreads', threadId]) as
+        | { members?: Record<string, boolean> }
+        | null;
+      const isMember = existingThread?.members?.[actor.uid] === true;
+      if (op === 'read') {
+        if (isHost || isMember) return;
+        throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Not a member of this DM thread.');
+      }
+      if (isHost) return;
+      if (op === 'write' && segments[2] === 'members' && segments.length === 3) {
+        const existingMembers = this.getRaw(['dmThreads', threadId, 'members']);
+        const membersMap = incomingValue as Record<string, unknown> | undefined;
+        if (existingMembers === null && membersMap?.[actor.uid] === true) return;
+      }
+      if (op === 'write' && segments[2] === 'messages' && segments.length === 4 && isMember) {
+        const existingMsg = this.getRaw(segments);
+        const msg = incomingValue as { senderUid?: unknown; body?: unknown } | undefined;
+        if (
+          existingMsg === null &&
+          msg?.senderUid === actor.uid &&
+          typeof msg.body === 'string' &&
+          msg.body.length <= 2000
+        ) {
+          return;
+        }
+      }
+      throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Not authorized to write to this DM thread.');
+    }
+
+    if (top === 'calls') {
+      const callId = segments[1];
+      if (!callId) {
+        if (isHost) return;
+        throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Cannot enumerate all calls.');
+      }
+      const existingCall = this.getRaw(['calls', callId]) as
+        | { callerUid?: string; calleeUid?: string }
+        | null;
+      if (op === 'read') {
+        if (
+          isHost ||
+          existingCall?.callerUid === actor.uid ||
+          existingCall?.calleeUid === actor.uid
+        ) {
+          return;
+        }
+        throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Not authorized to view this call.');
+      }
+      if (isHost) return;
+      if (op === 'write' && segments.length === 2) {
+        if (existingCall === null) {
+          const incoming = incomingValue as { callerUid?: unknown } | undefined;
+          if (incoming?.callerUid === actor.uid) return;
+        } else if (
+          existingCall.callerUid === actor.uid ||
+          existingCall.calleeUid === actor.uid
+        ) {
+          return;
+        }
+      }
+      throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Not authorized to modify this call.');
+    }
+
+    if (top === 'incidents911') {
+      const incidentId = segments[1];
+      if (!incidentId) {
+        if (isHost) return;
+        throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Cannot enumerate all 911 incidents.');
+      }
+      const existingIncident = this.getRaw(['incidents911', incidentId]) as
+        | { reporterUid?: string; targetService?: string }
+        | null;
+      const targetService = existingIncident?.targetService;
+      const policeReadFire = this.getRaw(['public', 'config', 'policeCanReadFireEms']) === true;
+      const isPoliceEligible =
+        actor.role === 'police' && (targetService === 'police' || targetService === 'both');
+      const isFireEligible =
+        actor.role === 'fire_ems' && (targetService === 'fire_ems' || targetService === 'both');
+
+      if (op === 'read') {
+        if (
+          isHost ||
+          existingIncident?.reporterUid === actor.uid ||
+          isPoliceEligible ||
+          isFireEligible ||
+          (actor.role === 'police' && policeReadFire)
+        ) {
+          return;
+        }
+        throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Not authorized to read this 911 incident.');
+      }
+      if (isHost) return;
+      if (op === 'write' && segments.length === 2) {
+        if (existingIncident === null) {
+          const inc = incomingValue as { reporterUid?: unknown; status?: unknown } | undefined;
+          if (inc?.reporterUid === actor.uid && inc?.status === 'open') return;
+        } else if (isPoliceEligible || isFireEligible) {
+          return;
+        }
+      }
+      if (op === 'write' && segments[2] === 'messages' && segments.length === 4) {
+        const existingMsg = this.getRaw(segments);
+        const msg = incomingValue as { senderUid?: unknown } | undefined;
+        if (
+          existingMsg === null &&
+          msg?.senderUid === actor.uid &&
+          (existingIncident?.reporterUid === actor.uid || isPoliceEligible || isFireEligible)
+        ) {
+          return;
+        }
+      }
+      throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Not authorized to modify this 911 incident.');
+    }
+
+    if (top === 'walletLedger') {
+      const txId = segments[1];
+      if (!txId) {
+        if (isHost) return;
+        throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Cannot enumerate full wallet ledger.');
+      }
+      const existingTx = this.getRaw(['walletLedger', txId]) as
+        | { fromUid?: string; toUid?: string }
+        | null;
+      if (op === 'read') {
+        if (isHost || existingTx?.fromUid === actor.uid || existingTx?.toUid === actor.uid) return;
+        throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Cannot read another user wallet entry.');
+      }
+      if (op === 'write' && segments.length === 2 && existingTx === null) {
+        const entry = incomingValue as
+          | { kind?: unknown; fromUid?: unknown; toUid?: unknown; amount?: unknown }
+          | undefined;
+        if (isHost && entry?.kind === 'grant') return;
+        if (
+          entry?.kind === 'transfer' &&
+          entry.fromUid === actor.uid &&
+          typeof entry.toUid === 'string' &&
+          entry.toUid !== actor.uid &&
+          typeof entry.amount === 'number' &&
+          entry.amount > 0
+        ) {
+          return;
+        }
+      }
+      throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Unauthorized wallet ledger operation.');
+    }
+
     if (top === 'police') {
       if (isHost || actor.role === 'police') return;
       throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Police/Sheriff role required.');
@@ -239,7 +404,7 @@ export class InMemoryStateStore implements StateStore {
       }
 
       const existingRelay = this.getRaw(['mediaRelay', transferId]) as
-        | { meta?: { senderUid?: string; recipients?: Record<string, boolean> } }
+        | { meta?: { senderUid?: string; recipients?: Record<string, boolean>; expiresAt?: number } }
         | null;
 
       if (op === 'read') {
@@ -255,7 +420,10 @@ export class InMemoryStateStore implements StateStore {
         if (segments.length === 2 && existingRelay) {
           const senderUid = existingRelay.meta?.senderUid;
           const isRecipient = existingRelay.meta?.recipients?.[actor.uid] === true;
-          if (senderUid === actor.uid || isRecipient) return;
+          const isExpired =
+            typeof existingRelay.meta?.expiresAt === 'number' &&
+            existingRelay.meta.expiresAt <= this.now();
+          if (senderUid === actor.uid || isRecipient || isExpired) return;
         }
         throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Not authorized to delete this media relay.');
       }

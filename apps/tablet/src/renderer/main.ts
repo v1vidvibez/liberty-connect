@@ -1,4 +1,4 @@
-interface LibertyConnectBridge {
+interface TabletBridge {
   appId: string;
   getRuntimeInfo: () => Promise<{
     appId: string;
@@ -10,19 +10,14 @@ interface LibertyConnectBridge {
   }>;
 }
 
-declare global {
-  interface Window {
-    libertyConnect?: LibertyConnectBridge;
-  }
-}
-
 async function boot(): Promise<void> {
   const statusEl = document.getElementById('status');
-  if (!window.libertyConnect) {
+  const bridge = (window as unknown as { libertyConnect?: TabletBridge }).libertyConnect;
+  if (!bridge) {
     if (statusEl) statusEl.textContent = 'Bridge unavailable';
     return;
   }
-  const info = await window.libertyConnect.getRuntimeInfo();
+  const info = await bridge.getRuntimeInfo();
   if (statusEl) {
     statusEl.textContent = `Ready (${info.appId}, protocol v${info.protocolVersion})`;
   }

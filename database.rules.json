@@ -26,6 +26,11 @@
       "customApps": {
         ".write": "auth != null && root.child('roles').child(auth.uid).child('isHost').val() == true"
       },
+      "directory": {
+        "$uid": {
+          ".write": "auth != null && root.child('roles').child(auth.uid).child('isHost').val() == true"
+        }
+      },
       "lobby": {
         "$msgId": {
           ".write": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || (!data.exists() && root.child('roles').child(auth.uid).exists() && newData.child('senderUid').val() == auth.uid))",
@@ -36,6 +41,42 @@
         "$uid": {
           ".write": "auth != null && (auth.uid == $uid || root.child('roles').child(auth.uid).child('isHost').val() == true)"
         }
+      }
+    },
+    "dmThreads": {
+      "$threadId": {
+        ".read": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || data.child('members').child(auth.uid).val() == true)",
+        "members": {
+          ".write": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || (!data.exists() && root.child('roles').child(auth.uid).exists() && newData.child(auth.uid).val() == true))"
+        },
+        "messages": {
+          "$msgId": {
+            ".write": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || (!data.exists() && root.child('dmThreads').child($threadId).child('members').child(auth.uid).val() == true && newData.child('senderUid').val() == auth.uid && newData.child('body').isString() && newData.child('body').val().length <= 2000))"
+          }
+        }
+      }
+    },
+    "calls": {
+      "$callId": {
+        ".read": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || data.child('callerUid').val() == auth.uid || data.child('calleeUid').val() == auth.uid)",
+        ".write": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || (!data.exists() && root.child('roles').child(auth.uid).exists() && newData.child('callerUid').val() == auth.uid) || (data.exists() && (data.child('callerUid').val() == auth.uid || data.child('calleeUid').val() == auth.uid)))"
+      }
+    },
+    "incidents911": {
+      "$incidentId": {
+        ".read": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || data.child('reporterUid').val() == auth.uid || (root.child('roles').child(auth.uid).child('role').val() == 'police' && (data.child('targetService').val() == 'police' || data.child('targetService').val() == 'both' || root.child('public').child('config').child('policeCanReadFireEms').val() == true)) || (root.child('roles').child(auth.uid).child('role').val() == 'fire_ems' && (data.child('targetService').val() == 'fire_ems' || data.child('targetService').val() == 'both')))",
+        ".write": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || (!data.exists() && root.child('roles').child(auth.uid).exists() && newData.child('reporterUid').val() == auth.uid && newData.child('status').val() == 'open') || (data.exists() && ((root.child('roles').child(auth.uid).child('role').val() == 'police' && (data.child('targetService').val() == 'police' || data.child('targetService').val() == 'both')) || (root.child('roles').child(auth.uid).child('role').val() == 'fire_ems' && (data.child('targetService').val() == 'fire_ems' || data.child('targetService').val() == 'both')))))",
+        "messages": {
+          "$msgId": {
+            ".write": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || (!data.exists() && newData.child('senderUid').val() == auth.uid && (root.child('incidents911').child($incidentId).child('reporterUid').val() == auth.uid || (root.child('roles').child(auth.uid).child('role').val() == 'police' && (root.child('incidents911').child($incidentId).child('targetService').val() == 'police' || root.child('incidents911').child($incidentId).child('targetService').val() == 'both')) || (root.child('roles').child(auth.uid).child('role').val() == 'fire_ems' && (root.child('incidents911').child($incidentId).child('targetService').val() == 'fire_ems' || root.child('incidents911').child($incidentId).child('targetService').val() == 'both')))))"
+          }
+        }
+      }
+    },
+    "walletLedger": {
+      "$txId": {
+        ".read": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || data.child('fromUid').val() == auth.uid || data.child('toUid').val() == auth.uid)",
+        ".write": "auth != null && !data.exists() && ((root.child('roles').child(auth.uid).child('isHost').val() == true && newData.child('kind').val() == 'grant') || (root.child('roles').child(auth.uid).exists() && newData.child('kind').val() == 'transfer' && newData.child('fromUid').val() == auth.uid && newData.child('toUid').val() != auth.uid && newData.child('amount').isNumber() && newData.child('amount').val() > 0))"
       }
     },
     "police": {
@@ -72,7 +113,7 @@
     "mediaRelay": {
       "$transferId": {
         ".read": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || data.child('meta').child('senderUid').val() == auth.uid || data.child('meta').child('recipients').child(auth.uid).val() == true)",
-        ".write": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || (!data.exists() && newData.child('meta').child('senderUid').val() == auth.uid && newData.child('meta').child('byteLength').isNumber() && newData.child('meta').child('byteLength').val() > 0 && newData.child('meta').child('byteLength').val() <= 524288 && newData.child('meta').child('expiresAt').isNumber() && newData.child('meta').child('expiresAt').val() <= now + 300000) || (!newData.exists() && (data.child('meta').child('senderUid').val() == auth.uid || data.child('meta').child('recipients').child(auth.uid).val() == true)))",
+        ".write": "auth != null && (root.child('roles').child(auth.uid).child('isHost').val() == true || (!data.exists() && newData.child('meta').child('senderUid').val() == auth.uid && newData.child('meta').child('byteLength').isNumber() && newData.child('meta').child('byteLength').val() > 0 && newData.child('meta').child('byteLength').val() <= 524288 && newData.child('meta').child('expiresAt').isNumber() && newData.child('meta').child('expiresAt').val() <= now + 300000) || (!newData.exists() && (data.child('meta').child('senderUid').val() == auth.uid || data.child('meta').child('recipients').child(auth.uid).val() == true || (root.child('roles').child(auth.uid).exists() && data.child('meta').child('expiresAt').val() <= now))))",
         "acks": {
           "$uid": {
             ".write": "auth != null && auth.uid == $uid && root.child('mediaRelay').child($transferId).child('meta').child('recipients').child(auth.uid).val() == true"

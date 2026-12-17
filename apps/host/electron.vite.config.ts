@@ -1,4 +1,5 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
+import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
 export default defineConfig({
@@ -31,6 +32,7 @@ export default defineConfig({
     },
   },
   renderer: {
+    plugins: [react()],
     resolve: {
       alias: {
         '@liberty-connect/protocol': path.resolve(__dirname, '../../packages/protocol/src/index.ts'),

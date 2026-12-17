@@ -70,28 +70,31 @@ flowchart LR
   HC <-->|"Typed IPC only"| MGR["Host Manager UI + Setup Wizard (Local BrowserWindow)"]
 ```
 
-### 3.1 Firebase Spark ($0) Backend & `database.rules.json`
+### 3.1 Host-Optional Firebase Spark ($0) Runtime & `database.rules.json`
+- **Host-Optional Operation:** Phone and Tablet operate fully against Firebase RTDB even when `LibertyConnect-Host.exe` is closed (Messages/DMs, Lobby, Companion Calls, Private 911, Police MDT/CAD, Records/BOLOs, Wallet/RP ledger, Contacts/Directory, Ephemeral Photo Relay, and Map Search/Manual Pins).
+- **`LibertyConnect-Host.exe` Role:** Owner's Setup, Admin & Editing Studio + optional live ER:LC bridge (`"ER:LC Live Feed: Standby (Host closed)"` when closed; live polling, auto-calibration, and validated remote commands when open with a `Server-Key`).
 - Injectable `StateStore` / `Transport` interfaces allow all unit & E2E tests to run deterministically offline against an in-memory store that mirrors `database.rules.json` semantics.
 - Role-scoped paths in `database.rules.json`:
   - Root `.read: false`, `.write: false`.
   - `/roles/$uid` (readable by self/Host; writable by Host only).
-  - `/public/*` (readable by authenticated paired users; telemetry/calibration/hostStatus/config/customApps writable by Host only; `/public/lobby/$msgId` create-only by sender with length cap).
+  - `/public/*` (readable by authenticated paired users; telemetry/calibration/hostStatus/config/customApps/directory writable by Host only; `/public/lobby/$msgId` create-only by sender with length cap).
+  - `/dmThreads/$threadId`, `/calls/$callId`, `/incidents911/$incidentId`, `/walletLedger/$txId` (enabling full Phone/Tablet operation when Host is closed with strict role/participant/append-only rules).
   - `/police/*` (read/write by Host or `police` role).
   - `/fire_ems/*` (read by Host, `fire_ems`, or `police` when `policeCanReadFireEms` is enabled; write by Host or `fire_ems`).
   - `/users/$uid/*` (read/write by `$uid` or Host; wallet balance guarded).
   - `/requests/$uid/$reqId` (append-only requests by `$uid`; Host processes/updates).
   - `/invites/$inviteHash` (Host-only; never enumerable by clients).
-  - `/mediaRelay/$transferId` (readable only by Host, sender, or listed recipients; writable on create by sender within 512 KB and max 5 min TTL; deletable by Host, sender, or authorized recipient; `/acks/$uid` writable by authorized recipient).
+  - `/mediaRelay/$transferId` (readable only by Host, sender, or listed recipients; writable on create by sender within 512 KB and max 5 min TTL; deletable by Host, sender, authorized recipient, or paired client once TTL has expired; `/acks/$uid` writable by authorized recipient).
 - **Spark Quota Discipline:** Delta-based live player coordinate writes (~2–3s cadence).
-- **Offline Host Continuity:** When the Host PC is offline, Phone & Tablet continue standalone RP features (Records, BOLOs, Chat, ephemeral photo sharing, Wallet, Standalone 911) while displaying `"ER:LC Host Bridge Offline — Live Telemetry Paused"`.
 
-### 3.2 Local-First Photo Storage + Ephemeral `/mediaRelay`
+### 3.2 Local-First Photo Storage + Ephemeral `/mediaRelay` & `.lcapp.html` Custom Apps
 - Camera/Photos live permanently **only on each player's local PC** (`userData/media/`).
 - Shared photos in Messages or 911:
   1. Sender validates magic bytes (PNG/JPEG/WebP), real dimensions, and `<= 512 KB` cap; computes SHA-256; chunks at `<= 64 KB` into `/mediaRelay/{transferId}`.
   2. Recipient downloads, verifies magic bytes, dimensions, byte length, and SHA-256, and writes permanently to local `userData/media/`.
-  3. **Immediate Purge:** 1-to-1 DMs delete `/mediaRelay/{transferId}` immediately on recipient save. Multi-recipient channels (Lobby/911) ACK per recipient and purge when all active recipients ACK or upon short TTL expiry (2–5 min), with both Host-side and sender-side cleanup.
+  3. **Client-Side & Host Purge:** 1-to-1 DMs delete `/mediaRelay/{transferId}` immediately on recipient save. Multi-recipient channels (Lobby/911) ACK per recipient and purge when all active recipients ACK or upon short TTL expiry (2–5 min), swept by clients themselves as well as Host when open.
   4. Offline recipients who miss the TTL see `"Expired / Not downloaded locally"`.
+- **Single-File `.lcapp.html` Custom Apps:** Self-contained HTML files embedding `<script type="application/json" id="lc-manifest">...</script>`, validated in `packages/protocol` (128 KB cap, `sandbox="allow-scripts"` without `allow-same-origin`, strict CSP, zero Node/Electron/ER:LC/private-IP access) and published by Host Manager to `/public/customApps`.
 
 ### 3.3 ER:LC Private Server API v2 (`https://api.erlc.gg/v2`) & Host Setup Wizard
 - Consolidated `GET /v2/server` with `include` (`players`, `staff`, `vehicles`, `emergencyCalls`, `commandLogs`) for full coordinates, street, and postal data with minimal rate-limit usage. Exponential backoff + `Retry-After` applied **strictly to GET** requests.

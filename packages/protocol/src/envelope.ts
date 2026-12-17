@@ -72,9 +72,13 @@ export const InviteRecordSchema = z.object({
 });
 export type InviteRecord = z.infer<typeof InviteRecordSchema>;
 
+export const HOST_STANDBY_BANNER = 'ER:LC Live Feed: Standby (Host closed)' as const;
+export const HOST_LIVE_BANNER = 'ER:LC Live Feed: Live' as const;
+
 export const HostBridgeStatusSchema = z.object({
-  status: z.enum(['online', 'offline', 'standalone']),
+  status: z.enum(['live', 'standby', 'offline', 'standalone']),
   bannerText: z.string().min(1).max(200),
+  lastHeartbeatAt: z.number().int().nonnegative().nullable().optional(),
   lastSyncAt: z.number().int().nonnegative().nullable(),
   erlcErrorCode: z.number().int().nullable().optional(),
 });
@@ -255,3 +259,46 @@ export const CustomAppManifestSchema = z.object({
   entryHtml: z.string().min(1).max(128 * 1024),
 });
 export type CustomAppManifest = z.infer<typeof CustomAppManifestSchema>;
+
+export const WalletLedgerEntrySchema = z.object({
+  txId: z.string().min(1).max(128),
+  kind: z.enum(['grant', 'transfer']),
+  fromUid: z.string().min(1).max(128),
+  toUid: z.string().min(1).max(128),
+  amount: z.number().int().positive().max(1_000_000),
+  memo: z.string().trim().max(200).default(''),
+  createdAt: z.number().int().positive(),
+});
+export type WalletLedgerEntry = z.infer<typeof WalletLedgerEntrySchema>;
+
+export const PublishedCustomAppSchema = z.object({
+  appId: z.string().regex(/^[a-z0-9-]{3,40}$/),
+  name: z.string().trim().min(2).max(48),
+  version: z.string().regex(/^\d+\.\d+\.\d+$/),
+  author: z.string().trim().min(1).max(48),
+  description: z.string().trim().max(240),
+  permissions: z.array(CustomAppPermissionSchema).max(4),
+  approvedDomains: z.array(z.string().trim().min(3).max(128)).max(10),
+  storageQuotaBytes: z.number().int().min(0).max(256 * 1024),
+  htmlSource: z.string().min(1).max(128 * 1024),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  publishedAt: z.number().int().positive(),
+  publishedBy: z.string().min(1).max(64),
+});
+export type PublishedCustomApp = z.infer<typeof PublishedCustomAppSchema>;
+
+export const ServerConfigSchema = z.object({
+  serverName: z.string().trim().min(1).max(80),
+  policeCanReadFireEms: z.boolean().default(false),
+  approvedCustomAppDomains: z.array(z.string().trim().min(3).max(128)).max(50).default([]),
+  allowedCommandPrefixes: z.array(z.string().min(1).max(32)).max(32).default([
+    ':h ',
+    ':m ',
+    ':pm ',
+    ':hint ',
+    ':weather ',
+    ':time ',
+  ]),
+  telemetryPollIntervalMs: z.number().int().min(2000).max(60_000).default(2500),
+});
+export type ServerConfig = z.infer<typeof ServerConfigSchema>;
