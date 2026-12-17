@@ -6,7 +6,7 @@ import { isBlockedIpAddress, sha256Hex } from './security.js';
 export const LCAPP_MAX_FILE_BYTES = 128 * 1024;
 export const LCAPP_SANDBOX_ATTR = 'allow-scripts' as const;
 export const LCAPP_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" as const;
+  "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'" as const;
 
 export const LcAppManifestSchema = z.object({
   schemaVersion: z.literal(1),

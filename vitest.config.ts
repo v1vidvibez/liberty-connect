@@ -9,6 +9,7 @@ export default defineConfig({
     alias: {
       '@liberty-connect/protocol': path.resolve(__dirname, 'packages/protocol/src/index.ts'),
       '@liberty-connect/map-core': path.resolve(__dirname, 'packages/map-core/src/index.ts'),
+      '@liberty-connect/ui-kit': path.resolve(__dirname, 'packages/ui-kit/src/index.ts'),
     },
   },
   test: {

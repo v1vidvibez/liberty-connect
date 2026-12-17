@@ -1,0 +1,266 @@
+/* Liberty Connect Design System — Original Tokens & Primitives (100% Offline) */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --lc-bg: #080e18;
+  --lc-bg-elevated: #0f1726;
+  --lc-surface: rgba(18, 28, 45, 0.82);
+  --lc-surface-solid: #121c2d;
+  --lc-surface-soft: rgba(29, 43, 66, 0.65);
+  --lc-border: rgba(148, 173, 214, 0.18);
+  --lc-border-strong: rgba(148, 173, 214, 0.34);
+  --lc-text: #f1f5fb;
+  --lc-text-muted: #98abc7;
+  --lc-accent: #3b82f6;
+  --lc-accent-hover: #2563eb;
+  --lc-accent-soft: rgba(59, 130, 246, 0.18);
+  --lc-ok: #10b981;
+  --lc-ok-soft: rgba(16, 185, 129, 0.16);
+  --lc-warn: #f59e0b;
+  --lc-warn-soft: rgba(245, 158, 11, 0.16);
+  --lc-danger: #ef4444;
+  --lc-danger-soft: rgba(239, 68, 68, 0.18);
+  --lc-shadow-lg: 0 20px 50px rgba(2, 6, 18, 0.55);
+  --lc-shadow-sm: 0 6px 18px rgba(2, 6, 18, 0.35);
+  --lc-glass-blur: blur(18px);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --lc-bg: #eef3f9;
+  --lc-bg-elevated: #f8fbff;
+  --lc-surface: rgba(255, 255, 255, 0.86);
+  --lc-surface-solid: #ffffff;
+  --lc-surface-soft: rgba(235, 242, 252, 0.82);
+  --lc-border: rgba(30, 58, 95, 0.14);
+  --lc-border-strong: rgba(30, 58, 95, 0.28);
+  --lc-text: #0f1b2d;
+  --lc-text-muted: #4b617e;
+  --lc-accent: #2563eb;
+  --lc-accent-hover: #1d4ed8;
+  --lc-accent-soft: rgba(37, 99, 235, 0.12);
+  --lc-ok: #059669;
+  --lc-ok-soft: rgba(5, 150, 105, 0.14);
+  --lc-warn: #d97706;
+  --lc-warn-soft: rgba(217, 119, 6, 0.14);
+  --lc-danger: #dc2626;
+  --lc-danger-soft: rgba(220, 38, 38, 0.13);
+  --lc-shadow-lg: 0 20px 44px rgba(15, 27, 45, 0.16);
+  --lc-shadow-sm: 0 6px 16px rgba(15, 27, 45, 0.08);
+  --lc-glass-blur: blur(16px);
+}
+
+[data-text-scale='small'] {
+  --lc-font-size: 13px;
+}
+
+:root,
+[data-text-scale='default'] {
+  --lc-font-size: 14px;
+}
+
+[data-text-scale='large'] {
+  --lc-font-size: 16px;
+}
+
+[data-text-scale='xl'] {
+  --lc-font-size: 18px;
+}
+
+:root {
+  --lc-radius-sm: 10px;
+  --lc-radius-md: 16px;
+  --lc-radius-lg: 22px;
+  --lc-radius-pill: 999px;
+  --lc-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --lc-font-sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --lc-font-mono: Consolas, 'Cascadia Mono', 'Courier New', monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lc-spring: linear;
+  }
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.lc-ui-root {
+  font-family: var(--lc-font-sans);
+  font-size: var(--lc-font-size);
+  color: var(--lc-text);
+  background: var(--lc-bg);
+  line-height: 1.45;
+}
+
+.lc-ui-root *:focus-visible {
+  outline: 2px solid var(--lc-accent);
+  outline-offset: 2px;
+}
+
+.lc-cover-media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.lc-kit-card {
+  background: var(--lc-surface);
+  backdrop-filter: var(--lc-glass-blur);
+  border: 1px solid var(--lc-border);
+  border-radius: var(--lc-radius-md);
+  padding: 14px;
+  box-shadow: var(--lc-shadow-sm);
+}
+
+.lc-kit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--lc-radius-sm);
+  padding: 9px 14px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 180ms var(--lc-spring), background-color 180ms ease, border-color 180ms ease;
+}
+
+.lc-kit-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.lc-kit-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lc-kit-btn-primary {
+  background: var(--lc-accent);
+  color: #ffffff;
+}
+
+.lc-kit-btn-primary:hover:not(:disabled) {
+  background: var(--lc-accent-hover);
+}
+
+.lc-kit-btn-secondary {
+  background: var(--lc-surface-soft);
+  color: var(--lc-text);
+  border-color: var(--lc-border);
+}
+
+.lc-kit-btn-secondary:hover:not(:disabled) {
+  border-color: var(--lc-border-strong);
+}
+
+.lc-kit-btn-danger {
+  background: var(--lc-danger-soft);
+  color: var(--lc-danger);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.lc-kit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--lc-radius-pill);
+  font-size: 0.8em;
+  font-weight: 600;
+  border: 1px solid var(--lc-border);
+  background: var(--lc-surface-soft);
+  color: var(--lc-text);
+}
+
+.lc-kit-badge-ok {
+  background: var(--lc-ok-soft);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: var(--lc-ok);
+}
+
+.lc-kit-badge-warn {
+  background: var(--lc-warn-soft);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: var(--lc-warn);
+}
+
+.lc-kit-badge-danger {
+  background: var(--lc-danger-soft);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: var(--lc-danger);
+}
+
+.lc-kit-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 9, 18, 0.62);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+  z-index: 60;
+}
+
+@media (min-width: 720px) {
+  .lc-kit-sheet-backdrop {
+    align-items: center;
+  }
+}
+
+.lc-kit-sheet {
+  width: min(560px, 100%);
+  max-height: 88vh;
+  overflow: auto;
+  background: var(--lc-bg-elevated);
+  border: 1px solid var(--lc-border-strong);
+  border-radius: var(--lc-radius-lg);
+  padding: 18px;
+  box-shadow: var(--lc-shadow-lg);
+}
+
+.lc-kit-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.lc-kit-toast-stack {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 80;
+  max-width: min(360px, calc(100vw - 28px));
+}
+
+.lc-kit-toast {
+  background: var(--lc-surface-solid);
+  border: 1px solid var(--lc-border-strong);
+  border-radius: var(--lc-radius-md);
+  padding: 10px 14px;
+  box-shadow: var(--lc-shadow-lg);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lc-kit-empty {
+  text-align: center;
+  padding: 24px 16px;
+  border: 1px dashed var(--lc-border-strong);
+  border-radius: var(--lc-radius-md);
+  color: var(--lc-text-muted);
+}

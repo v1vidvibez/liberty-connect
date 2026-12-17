@@ -11,6 +11,10 @@
   },
   "dependencies": {
     "@liberty-connect/map-core": "*",
-    "@liberty-connect/protocol": "*"
+    "@liberty-connect/protocol": "*",
+    "@liberty-connect/ui-kit": "*",
+    "firebase": "^13.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

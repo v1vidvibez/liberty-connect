@@ -5,11 +5,13 @@
     "baseUrl": ".",
     "paths": {
       "@liberty-connect/protocol": ["packages/protocol/src/index.ts"],
-      "@liberty-connect/map-core": ["packages/map-core/src/index.ts"]
+      "@liberty-connect/map-core": ["packages/map-core/src/index.ts"],
+      "@liberty-connect/ui-kit": ["packages/ui-kit/src/index.ts"]
     }
   },
   "include": [
     "packages/*/src/**/*.ts",
+    "packages/*/src/**/*.tsx",
     "apps/*/src/**/*.ts",
     "apps/*/src/**/*.tsx",
     "apps/*/*.ts",
