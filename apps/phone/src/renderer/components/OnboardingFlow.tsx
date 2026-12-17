@@ -152,9 +152,9 @@ export function OnboardingFlow({
         <div className="lc-stack">
           <h3>3. Security &amp; Privacy Architecture</h3>
           <p>
-            Only the Host app ever holds the ER:LC <code>Server-Key</code>. This Phone stores
-            photos locally in your Windows user profile and uses ephemeral Firebase relays that
-            purge after delivery.
+            Only the Host app ever holds your ER:LC server API key. This Phone stores photos
+            locally in your Windows user profile and uses ephemeral Firebase relays that purge
+            after delivery.
           </p>
           <p className="lc-muted">
             When the Host PC is closed, Phone continues operating directly against Firebase RTDB

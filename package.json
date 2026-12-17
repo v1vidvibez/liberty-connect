@@ -13,10 +13,15 @@
     "lint": "eslint .",
     "test:unit": "vitest run",
     "test:smoke": "playwright test tests/e2e/smoke-electron.spec.ts",
+    "test:e2e": "playwright test tests/e2e/smoke-electron.spec.ts tests/e2e/host-smoke.spec.ts tests/e2e/phone-smoke.spec.ts tests/e2e/tablet-smoke.spec.ts",
     "build:apps": "npm run build -w @liberty-connect/host && npm run build -w @liberty-connect/phone && npm run build -w @liberty-connect/tablet",
+    "package:all": "node scripts/package-all.mjs",
+    "audit:packaging": "node tests/packaging/audit-packaging.mjs",
+    "test:packaged": "playwright test tests/e2e/packaged-boot.spec.ts",
     "verify:phase1": "npm run typecheck && npm run lint && npm run test:unit && npm run build:apps && npm run test:smoke"
   },
   "devDependencies": {
+    "@electron/asar": "^4.3.4",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
     "@types/node": "^24.0.0",
@@ -24,6 +29,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "~45.8.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "eslint": "^10.17.0",
     "playwright": "^1.66.0",

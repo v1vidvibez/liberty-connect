@@ -6,7 +6,7 @@ export default defineConfig({
   main: {
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@liberty-connect/protocol', '@liberty-connect/map-core'],
+        exclude: ['@liberty-connect/protocol', '@liberty-connect/map-core', 'firebase'],
       }),
     ],
     resolve: {

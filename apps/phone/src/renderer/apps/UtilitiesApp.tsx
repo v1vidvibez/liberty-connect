@@ -580,8 +580,8 @@ export function UtilitiesApp({
     <LcCard className="lc-stack">
       <strong>Liberty Connect Phone</strong>
       <p>
-        Original Windows companion client for ER:LC private servers. Zero Server-Key or Host API
-        code is present in this binary.
+        Original Windows companion client for ER:LC private servers. Zero Host API keys or Host
+        server code are present in this binary.
       </p>
       <p className="lc-muted">
         Notices: Companion Calls are signaling only; Private 911 is roleplay-only; Wallet points

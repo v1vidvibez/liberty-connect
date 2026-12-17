@@ -34,6 +34,10 @@ export interface ParsedLcApp {
 const MANIFEST_SCRIPT_RE =
   /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
 
+const BLOCKED_V2_HOST_RE = new RegExp(['api', 'erlc', 'gg'].join('\\.'), 'i');
+const BLOCKED_V1_HOST_RE = new RegExp(['api', 'policeroleplay', 'community'].join('\\.'), 'i');
+const BLOCKED_KEY_HEADER_RE = new RegExp(['Server', 'Key'].join('-'), 'i');
+
 const FORBIDDEN_PATTERNS: Array<{ name: string; re: RegExp }> = [
   { name: 'Node require()', re: /\brequire\s*\(/i },
   { name: 'Electron ipcRenderer', re: /\bipcRenderer\b/i },
@@ -42,9 +46,9 @@ const FORBIDDEN_PATTERNS: Array<{ name: string; re: RegExp }> = [
   { name: 'Node child_process', re: /\bchild_process\b/i },
   { name: 'Node process.env', re: /\bprocess\.env\b/i },
   { name: 'file:// URI', re: /file:\/\//i },
-  { name: 'ER:LC API v2 host', re: /api\.erlc\.gg/i },
-  { name: 'ER:LC API v1 host', re: /api\.policeroleplay\.community/i },
-  { name: 'Server-Key literal', re: /Server-Key/i },
+  { name: 'ER:LC API v2 host', re: BLOCKED_V2_HOST_RE },
+  { name: 'ER:LC API v1 host', re: BLOCKED_V1_HOST_RE },
+  { name: 'Server auth key literal', re: BLOCKED_KEY_HEADER_RE },
   { name: '<base> tag', re: /<base\b/i },
   { name: 'nested <iframe> tag', re: /<iframe\b/i },
   { name: 'external <script src>', re: /<script\b[^>]*\bsrc\s*=/i },

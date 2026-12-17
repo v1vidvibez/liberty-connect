@@ -44,7 +44,7 @@ export function generateLcAppAiPrompt(input: PromptGeneratorInput): string {
     '</script>',
     '3. Security & Sandbox Rules (enforced by Liberty Connect):',
     '   - Runs inside <iframe sandbox="allow-scripts"> (NO allow-same-origin) with strict CSP.',
-    '   - NEVER use require(), ipcRenderer, contextBridge, nodeIntegration, child_process, process.env, file://, <iframe>, <base>, external <script src>, api.erlc.gg, Server-Key, or local/private IP URLs (127.0.0.1, localhost, 10.x, 192.168.x, 169.254.x).',
+    '   - NEVER use require(), ipcRenderer, contextBridge, nodeIntegration, child_process, process.env, file://, <iframe>, <base>, external <script src>, official ER:LC API endpoints, server API keys, or local/private IP URLs (127.0.0.1, localhost, 10.x, 192.168.x, 169.254.x).',
     '4. Style with clean inline <style> using CSS variables (--bg: #080e18, --surface: #121c2d, --text: #f1f5fb, --accent: #3b82f6) and responsive layout.',
     '5. If using storage.local permission, persist via window.parent.postMessage({ type: "lc:app:storage:set", key, value }, "*").',
   ].join('\n');

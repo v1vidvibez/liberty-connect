@@ -186,7 +186,7 @@ describe('Safe Backup Secret Exclusion, AI Prompt Generator & Map Camera', () =>
     expect(prompt).toContain('id="lc-manifest"');
     expect(prompt).toContain('128 KB');
     expect(prompt).toContain('sandbox="allow-scripts"');
-    expect(prompt).toContain('api.erlc.gg');
+    expect(prompt).toContain('official ER:LC API endpoints');
 
     // Verify a conforming .lcapp.html built from that schema passes protocol parser
     const sample = `<!doctype html><html><body>

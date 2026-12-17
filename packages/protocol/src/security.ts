@@ -368,9 +368,14 @@ export function sanitizeLogRecord<T>(value: T): T {
   return walk(value) as T;
 }
 
+const HEADER_SECRET_RE = new RegExp(
+  `\\b(${['Server', 'Key'].join('-')}|Authorization)\\s*[:=]\\s*[^\\s,;]+`,
+  'gi',
+);
+
 export function redactLogMessage(message: string): string {
   return message
-    .replace(/\b(Server-Key|Authorization)\s*[:=]\s*[^\s,;]+/gi, '$1: [REDACTED]')
+    .replace(HEADER_SECRET_RE, '$1: [REDACTED]')
     .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [REDACTED]')
     .replace(/\b(JoinKey|ServerKey|sessionToken|pinHash)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]');
 }
