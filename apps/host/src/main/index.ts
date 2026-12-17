@@ -1,13 +1,18 @@
-import { app, BrowserWindow, ipcMain, safeStorage, session } from 'electron';
+import { app, BrowserWindow, ipcMain, protocol, safeStorage, session } from 'electron';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { MapGuideSchema } from '@liberty-connect/map-core';
 import {
+  AccountStatusSchema,
+  AgencyTypeSchema,
   ClientAssignableRoleSchema,
+  LCAPP_CSP,
   PROTOCOL_VERSION,
   ServerConfigSchema,
   SharedCloudConfigSchema,
+  parseAndValidateLcAppHtml,
 } from '@liberty-connect/protocol';
 import cloudConfigRaw from '../../../../assets/cloud-config.json';
 import starterGuideRaw from '../../../../assets/map/starter-guide.json';
@@ -30,11 +35,22 @@ if (!gotLock) {
   app.quit();
 }
 
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'lcapp',
+    privileges: {
+      standard: true,
+      secure: true,
+    },
+  },
+]);
+
 const CSP_POLICY =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src 'self' lcapp:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 let mainWindow: BrowserWindow | null = null;
 let controller: HostController | null = null;
+const stagedPreviews = new Map<string, string>();
 
 function getSettingsFilePath(): string {
   return path.join(resolvedUserData, 'host-settings.json');
@@ -55,7 +71,16 @@ function saveSettings(settings: HostAppSettings): void {
   fs.writeFileSync(getSettingsFilePath(), JSON.stringify(settings, null, 2), 'utf8');
 }
 
+function resolveWindowIconPath(): string | undefined {
+  const candidates = [
+    path.join(__dirname, '../icon.png'),
+    path.resolve(__dirname, '../../../../assets/icons/host.png'),
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate));
+}
+
 function createMainWindow(): void {
+  const iconPath = resolveWindowIconPath();
   const win = new BrowserWindow({
     width: 1180,
     height: 800,
@@ -63,6 +88,7 @@ function createMainWindow(): void {
     minHeight: 640,
     show: process.env.LIBERTY_CONNECT_HEADLESS !== '1',
     title: 'Liberty Connect Host',
+    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -119,6 +145,27 @@ const GrantWalletInputSchema = z.object({
   memo: z.string().max(200).default('Owner RP Grant'),
 });
 
+const CreateAccountInputSchema = z.object({
+  username: z.string().trim().min(2).max(32),
+  callsign: z.string().trim().max(32).optional(),
+  badgeNumber: z.string().trim().max(24).optional(),
+  agency: AgencyTypeSchema.optional(),
+  walletBalance: z.number().int().min(0).max(1_000_000_000).optional(),
+  status: AccountStatusSchema.optional(),
+  notes: z.string().trim().max(500).optional(),
+});
+
+const UpdateAccountInputSchema = z.object({
+  uid: z.string().min(1).max(128),
+  username: z.string().trim().min(2).max(32).optional(),
+  callsign: z.string().trim().max(32).optional(),
+  badgeNumber: z.string().trim().max(24).optional(),
+  agency: AgencyTypeSchema.optional(),
+  walletBalance: z.number().int().min(0).max(1_000_000_000).optional(),
+  status: AccountStatusSchema.optional(),
+  notes: z.string().trim().max(500).optional(),
+});
+
 function registerHostIpc(host: HostController): void {
   ipcMain.handle('lc:getRuntimeInfo', () => ({
     appId: APP_ID,
@@ -173,6 +220,39 @@ function registerHostIpc(host: HostController): void {
     return { ok: true };
   });
 
+  ipcMain.handle('lc:host:createAccount', async (_event, raw: unknown) => {
+    const parsed = CreateAccountInputSchema.parse(raw);
+    return host.createAccount({
+      username: parsed.username,
+      ...(parsed.callsign !== undefined ? { callsign: parsed.callsign } : {}),
+      ...(parsed.badgeNumber !== undefined ? { badgeNumber: parsed.badgeNumber } : {}),
+      ...(parsed.agency !== undefined ? { agency: parsed.agency } : {}),
+      ...(parsed.walletBalance !== undefined ? { walletBalance: parsed.walletBalance } : {}),
+      ...(parsed.status !== undefined ? { status: parsed.status } : {}),
+      ...(parsed.notes !== undefined ? { notes: parsed.notes } : {}),
+    });
+  });
+
+  ipcMain.handle('lc:host:updateAccount', async (_event, raw: unknown) => {
+    const parsed = UpdateAccountInputSchema.parse(raw);
+    return host.updateAccount({
+      uid: parsed.uid,
+      ...(parsed.username !== undefined ? { username: parsed.username } : {}),
+      ...(parsed.callsign !== undefined ? { callsign: parsed.callsign } : {}),
+      ...(parsed.badgeNumber !== undefined ? { badgeNumber: parsed.badgeNumber } : {}),
+      ...(parsed.agency !== undefined ? { agency: parsed.agency } : {}),
+      ...(parsed.walletBalance !== undefined ? { walletBalance: parsed.walletBalance } : {}),
+      ...(parsed.status !== undefined ? { status: parsed.status } : {}),
+      ...(parsed.notes !== undefined ? { notes: parsed.notes } : {}),
+    });
+  });
+
+  ipcMain.handle('lc:host:deleteAccount', async (_event, rawUid: unknown) => {
+    const uid = z.string().min(1).max(128).parse(rawUid);
+    await host.deleteAccount(uid);
+    return { ok: true };
+  });
+
   ipcMain.handle('lc:host:createInvite', async (_event, raw: unknown) => {
     const parsed = CreateInviteInputSchema.parse(raw);
     return host.createInvite({
@@ -208,6 +288,21 @@ function registerHostIpc(host: HostController): void {
     return host.updateServerConfig(patch);
   });
 
+  ipcMain.handle('lc:host:stageAppPreview', async (_event, rawHtml: unknown) => {
+    const html = z.string().min(1).max(128 * 1024).parse(rawHtml);
+    const snapshot = await host.getSnapshot();
+    const parsed = parseAndValidateLcAppHtml(html, {
+      hostApprovedDomains: snapshot.serverConfig.approvedCustomAppDomains,
+    });
+    const token = randomBytes(12).toString('hex');
+    if (stagedPreviews.size >= 16) {
+      const oldestKey = stagedPreviews.keys().next().value;
+      if (oldestKey) stagedPreviews.delete(oldestKey);
+    }
+    stagedPreviews.set(token, parsed.htmlSource);
+    return { url: `lcapp://preview/${token}` };
+  });
+
   ipcMain.handle('lc:host:publishCustomApp', async (_event, rawHtml: unknown) => {
     const html = z.string().min(1).max(128 * 1024).parse(rawHtml);
     return host.publishCustomApp(html);
@@ -234,11 +329,33 @@ void app.whenReady().then(() => {
     callback(false);
   });
 
+  protocol.handle('lcapp', (request) => {
+    try {
+      const url = new URL(request.url);
+      const token = url.pathname.replace(/^\/+/, '');
+      const html = stagedPreviews.get(token);
+      if (url.hostname === 'preview' && html) {
+        return new Response(html, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Security-Policy': LCAPP_CSP,
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+    } catch {
+      // Invalid preview URL
+    }
+    return new Response('Preview not found', { status: 404 });
+  });
+
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const policy = details.url.startsWith('lcapp:') ? LCAPP_CSP : CSP_POLICY;
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [CSP_POLICY],
+        'Content-Security-Policy': [policy],
       },
     });
   });

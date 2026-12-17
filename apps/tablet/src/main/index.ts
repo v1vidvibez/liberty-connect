@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, safeStorage, session } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import {
@@ -9,7 +10,7 @@ import {
   UnitStatusSchema,
 } from '@liberty-connect/protocol';
 import cloudConfigRaw from '../../../../assets/cloud-config.json';
-import { TabletController } from './tabletController.js';
+import { TabletController, type TabletAgency } from './tabletController.js';
 import { createElectronTabletVault } from './tabletVault.js';
 
 const APP_ID = 'tablet' as const;
@@ -32,14 +33,33 @@ const CSP_POLICY =
 let mainWindow: BrowserWindow | null = null;
 let tabletController: TabletController | null = null;
 
+function resolveTabletIconPath(): string | undefined {
+  const candidates = [
+    path.join(__dirname, '../icon.png'),
+    path.resolve(__dirname, '../../../../assets/icons/tablet.png'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
 function createMainWindow(): void {
+  const iconPath = resolveTabletIconPath();
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 900,
     minHeight: 620,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
     show: process.env.LIBERTY_CONNECT_HEADLESS !== '1',
     title: 'Liberty Connect Tablet',
+    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -88,7 +108,24 @@ function registerTabletIpc(ctrl: TabletController): void {
     sandbox: true,
     contextIsolation: true,
     nodeIntegration: false,
+    headless: process.env.LIBERTY_CONNECT_HEADLESS === '1',
   }));
+
+  ipcMain.handle('lc:tablet:windowAction', (_e, rawAction: unknown) => {
+    const action = z.enum(['minimize', 'maximize', 'close']).parse(rawAction);
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (action === 'minimize') {
+      mainWindow.minimize();
+    } else if (action === 'maximize') {
+      if (mainWindow.isMaximized()) {
+        mainWindow.unmaximize();
+      } else {
+        mainWindow.maximize();
+      }
+    } else if (action === 'close') {
+      mainWindow.close();
+    }
+  });
 
   ipcMain.handle('lc:tablet:getSnapshot', () => ctrl.getSnapshot());
 
@@ -225,6 +262,11 @@ function registerTabletIpc(ctrl: TabletController): void {
     ctrl.joinServer(parsed, sharedCloud.success ? sharedCloud.data : null);
     return ctrl.getSnapshot();
   });
+
+  ipcMain.handle('lc:tablet:signOut', () => {
+    ctrl.signOut();
+    return ctrl.getSnapshot();
+  });
 }
 
 app.on('second-instance', () => {
@@ -249,30 +291,71 @@ void app.whenReady().then(async () => {
   });
 
   const testRoleEnv = process.env.LIBERTY_CONNECT_TABLET_TEST_ROLE;
-  const parsedTestRole = testRoleEnv
-    ? ClientAssignableRoleSchema.safeParse(testRoleEnv)
-    : null;
+  const TestRoleEnvSchema = z.enum(['police', 'sheriff', 'fire_ems', 'ems', 'civilian']);
+  const parsedTestEnv = testRoleEnv ? TestRoleEnvSchema.safeParse(testRoleEnv) : null;
+
+  const resolveTestIdentity = (
+    envVal: z.infer<typeof TestRoleEnvSchema>,
+  ): {
+    uid: string;
+    username: string;
+    role: 'police' | 'fire_ems' | 'civilian';
+    agency: TabletAgency;
+    callsign: string | null;
+  } => {
+    switch (envVal) {
+      case 'police':
+        return {
+          uid: 'e2e-police',
+          username: 'OfficerJordan',
+          role: 'police',
+          agency: 'pd',
+          callsign: '1-L-12',
+        };
+      case 'sheriff':
+        return {
+          uid: 'e2e-sheriff',
+          username: 'DeputyJordan',
+          role: 'police',
+          agency: 'sheriff',
+          callsign: 'SO-44',
+        };
+      case 'fire_ems':
+        return {
+          uid: 'e2e-fire_ems',
+          username: 'CaptTaylor',
+          role: 'fire_ems',
+          agency: 'fire',
+          callsign: 'ENG-4',
+        };
+      case 'ems':
+        return {
+          uid: 'e2e-ems',
+          username: 'MedicTaylor',
+          role: 'fire_ems',
+          agency: 'ems',
+          callsign: 'MED-2',
+        };
+      case 'civilian':
+        return {
+          uid: 'e2e-civilian',
+          username: 'CivAlex',
+          role: 'civilian',
+          agency: 'civilian',
+          callsign: null,
+        };
+    }
+  };
+
+  const testIdentity = parsedTestEnv?.success ? resolveTestIdentity(parsedTestEnv.data) : null;
 
   tabletController = new TabletController({
     userDataDir: resolvedUserData,
     vault: createElectronTabletVault(resolvedUserData, safeStorage),
-    ...(parsedTestRole?.success
-      ? {
-          initialIdentity: {
-            uid: `e2e-${parsedTestRole.data}`,
-            username:
-              parsedTestRole.data === 'police'
-                ? 'DeputyJordan'
-                : parsedTestRole.data === 'fire_ems'
-                  ? 'MedicTaylor'
-                  : 'CivAlex',
-            role: parsedTestRole.data,
-          },
-        }
-      : {}),
+    ...(testIdentity ? { initialIdentity: testIdentity } : {}),
   });
 
-  if (parsedTestRole?.success && parsedTestRole.data !== 'civilian') {
+  if (testIdentity && testIdentity.role !== 'civilian') {
     await tabletController.seedOrCreateIncident({
       incidentId: 'e2e-inc-police',
       reporterUid: 'civ-caller-1',

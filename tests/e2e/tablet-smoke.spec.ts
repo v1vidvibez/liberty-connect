@@ -51,6 +51,11 @@ test('Police MDT workflow, Records/BOLO edit history, Officer Tools Standby hone
       return el !== null && el.getAttribute('data-app-ready') === 'tablet';
     });
 
+    // Auto-detected PD department icon & header, zero /MDT • ESC CLOSE legend
+    await expect(page.getByTestId('dept-active-icon')).toHaveAttribute('data-agency', 'pd');
+    await expect(page.getByText('POLICE MDT')).toBeVisible();
+    await expect(page.getByText('/MDT • ESC CLOSE')).toHaveCount(0);
+
     // Companion-only unit status selector
     await page.getByLabel('Unit Status (Companion-only)').selectOption('En Route');
     await expect(page.getByLabel('Unit Status (Companion-only)')).toHaveValue('En Route');
@@ -110,6 +115,11 @@ test('Police MDT workflow, Records/BOLO edit history, Officer Tools Standby hone
     await page.getByTestId('tablet-map-recenter').click();
     await expect(mapViewport).toHaveAttribute('data-camera-mode', 'follow');
 
+    // Sign Out returns cleanly to MDT Responder Sign-In screen (no department spoofing dropdown)
+    await page.getByTestId('tablet-sign-out').click();
+    await expect(page.getByTestId('tablet-signin-screen')).toBeVisible();
+    await expect(page.getByLabel('Department Role')).toHaveCount(0);
+
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   } finally {
@@ -137,7 +147,10 @@ test('Fire/EMS Dispatch view hides Police Records & Commands', async () => {
       return el !== null && el.getAttribute('data-app-ready') === 'tablet';
     });
 
+    await expect(page.getByTestId('dept-active-icon')).toHaveAttribute('data-agency', 'fire');
+    await expect(page.getByText('FIRE DISPATCH')).toBeVisible();
     await expect(page.getByText('Fire / EMS Dispatch')).toBeVisible();
+    await expect(page.getByText('/MDT • ESC CLOSE')).toHaveCount(0);
     await expect(page.getByText('CAD Detail: Structure Smoke')).toBeVisible();
     await expect(page.getByText('Reckless Driving')).toHaveCount(0);
     await expect(page.getByTestId('tab-records')).toHaveCount(0);

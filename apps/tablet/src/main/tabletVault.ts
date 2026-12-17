@@ -14,10 +14,14 @@ export interface DiskAdapter {
   remove(slot: string): void;
 }
 
+export type TabletAgency = 'pd' | 'sheriff' | 'fire' | 'ems' | 'civilian';
+
 export interface TabletPairingCredentials {
   uid: string;
   username: string;
   role: ClientAssignableRole;
+  agency?: TabletAgency;
+  callsign?: string | null;
   pairingToken: string;
   firebaseConfig: {
     apiKey: string;

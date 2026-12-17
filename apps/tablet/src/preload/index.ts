@@ -7,6 +7,7 @@ export interface TabletRuntimeInfo {
   sandbox: boolean;
   contextIsolation: boolean;
   nodeIntegration: boolean;
+  headless: boolean;
 }
 
 contextBridge.exposeInMainWorld('libertyConnect', {
@@ -20,6 +21,7 @@ contextBridge.exposeInMainWorld('libertyConnect', {
       sandbox: info.sandbox,
       contextIsolation: info.contextIsolation,
       nodeIntegration: info.nodeIntegration,
+      headless: Boolean(info.headless),
     };
   },
   tablet: {
@@ -41,5 +43,8 @@ contextBridge.exposeInMainWorld('libertyConnect', {
       ipcRenderer.invoke('lc:tablet:confirmCommandEffect', receiptId),
     savePairing: (input: unknown) => ipcRenderer.invoke('lc:tablet:savePairing', input),
     joinServer: (input: unknown) => ipcRenderer.invoke('lc:tablet:joinServer', input),
+    signOut: () => ipcRenderer.invoke('lc:tablet:signOut'),
+    windowAction: (action: 'minimize' | 'maximize' | 'close') =>
+      ipcRenderer.invoke('lc:tablet:windowAction', action),
   },
 });

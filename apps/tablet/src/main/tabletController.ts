@@ -25,7 +25,46 @@ import {
   type StateStore,
   type UnitStatus,
 } from '@liberty-connect/protocol';
-import type { TabletSecretVault, TabletVaultStatus } from './tabletVault.js';
+import type { TabletAgency, TabletSecretVault, TabletVaultStatus } from './tabletVault.js';
+
+export type { TabletAgency };
+
+export function agencyToClientRole(agency: TabletAgency): ClientAssignableRole {
+  if (agency === 'pd' || agency === 'sheriff') return 'police';
+  if (agency === 'fire' || agency === 'ems') return 'fire_ems';
+  return 'civilian';
+}
+
+export function inferTabletAgency(
+  username: string,
+  inviteOrTeam: string,
+  explicitRole?: ClientAssignableRole,
+): TabletAgency {
+  if (explicitRole === 'civilian') return 'civilian';
+  const combined = `${username} ${inviteOrTeam}`.toLowerCase();
+  if (/\b(civ|civilian|citizen)\b/.test(combined)) return 'civilian';
+  if (/\b(sheriff|deputy|lcso|so)\b/.test(combined) || combined.includes('sheriff') || combined.includes('deputy')) {
+    return 'sheriff';
+  }
+  if (/\b(ems|medic|paramedic|lcems|ambulance)\b/.test(combined) || combined.includes('medic') || combined.includes('ems')) {
+    return 'ems';
+  }
+  if (/\b(fire|fd|lcfd|engine|firefighter|rescue|capt)\b/.test(combined) || combined.includes('fire')) {
+    return 'fire';
+  }
+  if (/\b(police|pd|lcpd|officer|patrol|trooper)\b/.test(combined) || combined.includes('police') || combined.includes('officer')) {
+    return 'pd';
+  }
+  if (explicitRole === 'fire_ems') return 'fire';
+  if (explicitRole === 'police') return 'pd';
+  return 'pd';
+}
+
+function defaultAgencyForRole(role: ClientAssignableRole): TabletAgency {
+  if (role === 'police') return 'pd';
+  if (role === 'fire_ems') return 'fire';
+  return 'civilian';
+}
 
 export type CadWorkflowAction =
   | 'acknowledge'
@@ -140,6 +179,9 @@ export interface TabletSnapshotView {
   uid: string;
   username: string;
   role: ClientAssignableRole;
+  agency: TabletAgency;
+  callsign: string | null;
+  signedIn: boolean;
   accessDenied: boolean;
   denialReason: string | null;
   theme: 'dark' | 'light';
@@ -172,6 +214,9 @@ export class TabletController {
   private uid: string;
   private username: string;
   private role: ClientAssignableRole;
+  private agency: TabletAgency;
+  private callsign: string | null;
+  private signedIn: boolean;
   private firebaseConnected = false;
   private hostStatus: HostBridgeStatus = {
     status: 'standby',
@@ -196,7 +241,13 @@ export class TabletController {
     userDataDir: string;
     vault: TabletSecretVault;
     store?: StateStore;
-    initialIdentity?: { uid: string; username: string; role: ClientAssignableRole };
+    initialIdentity?: {
+      uid: string;
+      username: string;
+      role: ClientAssignableRole;
+      agency?: TabletAgency;
+      callsign?: string | null;
+    };
     now?: () => number;
   }) {
     this.localPath = path.join(options.userDataDir, 'tablet-local.json');
@@ -205,10 +256,16 @@ export class TabletController {
     this.store = options.store ?? new InMemoryStateStore({ now: this.now });
 
     const savedCreds = this.vault.getPairingCredentials();
+    this.signedIn = Boolean(options.initialIdentity || savedCreds);
     this.uid = options.initialIdentity?.uid ?? savedCreds?.uid ?? 'tablet-unpaired-uid';
     this.username = options.initialIdentity?.username ?? savedCreds?.username ?? 'UnpairedUser';
     // Fail-closed: unpaired users default to civilian until Host/Firebase assigns responder role
     this.role = options.initialIdentity?.role ?? savedCreds?.role ?? 'civilian';
+    this.agency =
+      options.initialIdentity?.agency ??
+      savedCreds?.agency ??
+      defaultAgencyForRole(this.role);
+    this.callsign = options.initialIdentity?.callsign ?? savedCreds?.callsign ?? null;
     this.localState = this.loadLocalState();
   }
 
@@ -278,8 +335,10 @@ export class TabletController {
     this.hostStatus = { ...status };
   }
 
-  setRoleForSession(role: ClientAssignableRole, username?: string): void {
+  setRoleForSession(role: ClientAssignableRole, username?: string, agency?: TabletAgency): void {
     this.role = role;
+    this.agency = agency ?? defaultAgencyForRole(role);
+    this.signedIn = true;
     if (username) this.username = username;
   }
 
@@ -287,6 +346,8 @@ export class TabletController {
     uid: string;
     username: string;
     role: ClientAssignableRole;
+    agency?: TabletAgency;
+    callsign?: string | null;
     pairingToken: string;
     firebaseConfig: {
       apiKey: string;
@@ -296,10 +357,18 @@ export class TabletController {
       appId: string;
     };
   }): void {
-    this.vault.setPairingCredentials(input);
+    const resolvedAgency = input.agency ?? inferTabletAgency(input.username, input.pairingToken, input.role);
+    this.vault.setPairingCredentials({
+      ...input,
+      agency: resolvedAgency,
+      callsign: input.callsign ?? null,
+    });
     this.uid = input.uid;
     this.username = input.username;
     this.role = input.role;
+    this.agency = resolvedAgency;
+    this.callsign = input.callsign ?? null;
+    this.signedIn = true;
     this.firebaseConnected = true;
   }
 
@@ -317,7 +386,8 @@ export class TabletController {
     const cleanInvite = input.inviteCode.trim().toUpperCase();
     const slug = cleanUser.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'responder';
     const uid = `responder-${slug}-${randomBytes(3).toString('hex')}`;
-    const assignedRole: ClientAssignableRole = input.role ?? 'police';
+    const detectedAgency = inferTabletAgency(cleanUser, cleanInvite, input.role);
+    const assignedRole: ClientAssignableRole = input.role ?? agencyToClientRole(detectedAgency);
     const cloudReady = isCloudConfigReady(sharedCloud);
     const firebaseConfig = cloudReady && sharedCloud
       ? {
@@ -338,13 +408,30 @@ export class TabletController {
       uid,
       username: cleanUser,
       role: assignedRole,
+      agency: detectedAgency,
+      callsign: null,
       pairingToken: `${cleanServer}:${cleanInvite}`,
       firebaseConfig,
     });
     this.uid = uid;
     this.username = cleanUser;
     this.role = assignedRole;
+    this.agency = detectedAgency;
+    this.callsign = null;
+    this.signedIn = true;
     this.firebaseConnected = cloudReady;
+  }
+
+  signOut(): void {
+    this.vault.clearPairingCredentials();
+    this.uid = 'tablet-unpaired-uid';
+    this.username = 'UnpairedUser';
+    this.role = 'civilian';
+    this.agency = 'civilian';
+    this.callsign = null;
+    this.signedIn = false;
+    this.firebaseConnected = false;
+    this.activeMapDestination = null;
   }
 
   setTheme(theme: 'dark' | 'light'): void {
@@ -749,13 +836,18 @@ export class TabletController {
   }
 
   async getSnapshot(): Promise<TabletSnapshotView> {
-    if (this.role === 'civilian') {
+    if (!this.signedIn || this.role === 'civilian') {
       return {
         uid: this.uid,
         username: this.username,
         role: 'civilian',
+        agency: 'civilian',
+        callsign: null,
+        signedIn: this.signedIn,
         accessDenied: true,
-        denialReason: 'Authorized Responders Only — Access Denied',
+        denialReason: this.signedIn
+          ? 'Authorized Responders Only — Access Denied'
+          : 'Sign in with your responder credentials to unlock MDT.',
         theme: this.localState.theme,
         unitStatus: 'Off Duty',
         hostStatus: { ...this.hostStatus },
@@ -832,6 +924,9 @@ export class TabletController {
       uid: this.uid,
       username: this.username,
       role: this.role,
+      agency: this.agency,
+      callsign: this.callsign,
+      signedIn: this.signedIn,
       accessDenied: false,
       denialReason: null,
       theme: this.localState.theme,

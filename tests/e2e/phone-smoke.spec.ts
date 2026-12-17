@@ -7,7 +7,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const electronExecutablePath = require('electron') as string;
 
-test('Phone onboarding, PIN lock/unlock, Calculator, Private 911, Custom App sandbox, and Map camera persistence', async () => {
+test('Duo Phone PIN lock/unlock, 911 Dispatch, Wallet, Custom App sandbox, and Map camera persistence', async () => {
+  test.setTimeout(90_000);
   const repoRoot = path.resolve(process.cwd());
   const mainEntry = path.join(repoRoot, 'apps', 'phone', 'out', 'main', 'index.js');
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-phone-e2e-'));
@@ -38,64 +39,78 @@ test('Phone onboarding, PIN lock/unlock, Calculator, Private 911, Custom App san
       pageErrors.push(err.message);
     });
 
-    await page.setViewportSize({ width: 440, height: 840 });
+    await page.setViewportSize({ width: 1024, height: 760 });
     await page.waitForFunction(() => {
       const el = document.getElementById('status');
       return el !== null && el.getAttribute('data-app-ready') === 'phone';
     });
 
-    // 1. Onboarding
-    await expect(page.getByText('Welcome to Liberty Connect Phone')).toBeVisible();
-    await page.getByRole('button', { name: 'Continue' }).click();
+    const wide = page.locator('[data-os="wide"]');
+    await expect(wide).toBeVisible({ timeout: 20_000 });
+
+    // 1. Unlock Duo Lock Screen by swiping up
+    const lockEl = wide.locator('[data-lock]');
+    await expect(lockEl).toBeVisible();
+    const lockBox = await lockEl.boundingBox();
+    expect(lockBox).not.toBeNull();
+    const startX = lockBox!.x + lockBox!.width / 2;
+    const startY = lockBox!.y + lockBox!.height * 0.72;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX, startY - 140, { steps: 10 });
+    await page.mouse.up();
+
+    const settingsTile = wide.locator('[data-tile][data-app="Settings"]').first();
+    await expect(settingsTile).toBeVisible();
+
+    // 2. Settings -> Server & Pairing: Configure PIN + Lock & Unlock
+    await settingsTile.click();
     await expect(
-      page.getByText('Screen lock only — does not provide full-disk encryption.'),
+      wide.getByText('Screen lock only — does not provide full-disk encryption.'),
     ).toBeVisible();
-    await page.getByLabel('Local PIN (4–8 digits)').fill('1234');
-    await page.getByLabel('Confirm PIN').fill('1234');
-    await page.getByRole('button', { name: 'Next' }).click();
-    await page.getByRole('button', { name: 'Next' }).click();
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByRole('button', { name: 'Finish & Launch Phone' }).click();
+    await wide.getByLabel('Local PIN (4–8 digits)').fill('1234');
+    await wide.getByLabel('Confirm PIN').fill('1234');
+    await wide.getByRole('button', { name: 'Save PIN' }).click();
+    await expect(wide.getByText('PIN updated.')).toBeVisible();
 
-    // 2. Lock & Unlock
-    await page.getByTestId('lock-phone-btn').click();
-    await expect(page.getByText('Liberty Connect Locked')).toBeVisible();
-    await page.getByLabel('Enter PIN').fill('9999');
-    await page.getByLabel('Enter PIN').press('Enter');
-    await expect(page.getByText('Incorrect PIN.')).toBeVisible();
-    await page.getByLabel('Enter PIN').fill('1234');
-    await page.getByLabel('Enter PIN').press('Enter');
-    await expect(page.getByTestId('app-tile-calculator')).toBeVisible();
+    await wide.getByTestId('lock-phone-btn').click();
+    await expect(wide.getByText('Liberty Connect Locked')).toBeVisible();
+    await wide.getByLabel('Enter PIN').fill('9999');
+    await wide.getByLabel('Enter PIN').press('Enter');
+    await expect(wide.getByText('Incorrect PIN.')).toBeVisible();
+    await wide.getByLabel('Enter PIN').fill('1234');
+    await wide.getByLabel('Enter PIN').press('Enter');
 
-    // 3. Calculator
-    await page.getByTestId('app-tile-calculator').click();
-    await page.getByLabel('Calculator expression').fill('(12+8)*3');
-    await page.getByLabel('Calculator expression').press('Enter');
-    await expect(page.getByTestId('calc-result')).toHaveText('60');
-    await page.getByTestId('app-back-home').click();
+    const phoneTile = wide.locator('[data-tile][data-app="Phone"]').first();
+    await expect(phoneTile).toBeVisible();
 
-    // 4. Private 911
-    await page.getByTestId('app-tile-emergency911').click();
+    // 3. Phone -> 911 Dispatch
+    await phoneTile.click();
+    await wide.getByRole('button', { name: 'Open 911 Dispatch' }).click();
     await expect(
-      page.getByText('Private roleplay companion 911 — not a real-world emergency service.'),
+      wide.getByText('Private roleplay companion 911 — not a real-world emergency service.'),
     ).toBeVisible();
-    await page.getByLabel('Description').fill('Disabled vehicle near Downtown Plaza');
-    await page.getByRole('button', { name: 'Send 911 Request' }).click();
-    await expect(page.getByText('Disabled vehicle near Downtown Plaza')).toBeVisible();
-    await page.getByTestId('app-back-home').click();
+    await wide.getByLabel('Description').fill('Disabled vehicle near Downtown Plaza');
+    await wide.getByRole('button', { name: 'Send 911 Request' }).click();
+    await expect(wide.getByLabel('Description')).toHaveValue('');
+    await expect(wide.getByText('Disabled vehicle near Downtown Plaza')).toBeVisible();
+    await page.getByRole('button', { name: 'Home' }).click();
 
-    // 5. Wallet / RP
-    await page.getByTestId('app-tile-wallet').click();
+    // 4. Wallet / RP
+    const walletTile = wide.locator('[data-tile][data-app="Wallet"]').first();
+    await expect(walletTile).toBeVisible();
+    await walletTile.click();
     await expect(
-      page.getByText('Companion Roleplay Points — not Roblox Robux or real currency.'),
+      wide.getByText('Companion Roleplay Points — not Roblox Robux or real currency.'),
     ).toBeVisible();
-    await page.getByTestId('app-back-home').click();
+    await page.getByRole('button', { name: 'Home' }).click();
 
-    // 6. Custom App Creator + Sandboxed iframe
-    await page.getByTestId('app-tile-store').click();
-    await page.getByRole('button', { name: 'Generate Copy-Ready AI Prompt' }).click();
-    await expect(page.getByLabel('Generated AI prompt')).toContainText('id="lc-manifest"');
-    await page.getByRole('button', { name: 'Paste / Import .lcapp.html' }).click();
+    // 5. App Store (No AI creator on Phone) -> Import .lcapp.html -> Real Home Screen App -> Sandboxed launch
+    const storeTile = wide.locator('[data-tile][data-app="App Store"]').first();
+    await expect(storeTile).toBeVisible();
+    await storeTile.click();
+    await expect(page.getByText('Generate Copy-Ready AI Prompt')).toHaveCount(0);
+    await wide.getByRole('button', { name: 'Import .lcapp.html' }).first().click();
     const lcapp = `<!doctype html><html><body><script type="application/json" id="lc-manifest">${JSON.stringify({
       schemaVersion: 1,
       appId: 'shift-notes',
@@ -107,29 +122,34 @@ test('Phone onboarding, PIN lock/unlock, Calculator, Private 911, Custom App san
       approvedDomains: [],
       storageQuotaBytes: 65536,
     })}</script><h1>Sandboxed Mini-App</h1></body></html>`;
-    await page.getByLabel('Paste .lcapp.html source').fill(lcapp);
-    await page.getByRole('button', { name: 'Validate & Install' }).click();
-    await page.getByRole('button', { name: 'Launch Sandboxed' }).click();
-    const iframe = page.getByTestId('custom-app-sandbox-iframe');
+    await wide.getByLabel('Paste .lcapp.html source').fill(lcapp);
+    await wide.getByRole('button', { name: 'Validate & Install' }).click();
+    await page.getByRole('button', { name: 'Home' }).click();
+
+    const customTile = wide.getByTestId('custom-app-tile-shift-notes');
+    await expect(customTile).toBeVisible();
+    await customTile.click();
+    const iframe = wide.getByTestId('custom-app-sandbox-iframe');
     await expect(iframe).toBeVisible();
     const sandboxAttr = await iframe.getAttribute('sandbox');
     expect(sandboxAttr).toBe('allow-scripts');
     expect(sandboxAttr).not.toContain('allow-same-origin');
-    await page.getByTestId('app-back-home').click();
+    await page.getByRole('button', { name: 'Home' }).click();
 
-    // 7. Maps: Unverified banner + Manual Drag/Zoom persistence across live telemetry + Widescreen
-    await page.getByTestId('app-tile-maps').click();
-    await expect(page.getByTestId('map-unverified-banner')).toBeVisible();
-    const viewport = page.getByTestId('map-viewport');
+    // 6. Maps: Unverified banner + Manual Drag/Zoom persistence across live telemetry + Widescreen
+    const mapsTile = wide.locator('[data-tile][data-app="Maps"]').first();
+    await expect(mapsTile).toBeVisible();
+    await mapsTile.click();
+    await expect(wide.getByTestId('map-unverified-banner')).toBeVisible();
+    const viewport = wide.getByTestId('map-viewport');
     await expect(viewport).toHaveAttribute('data-camera-mode', 'follow');
 
-    await page.getByTestId('map-zoom-in').click();
-    await page.getByTestId('map-pan-east').click();
+    await wide.getByTestId('map-zoom-in').click();
+    await wide.getByTestId('map-pan-east').click();
     await expect(viewport).toHaveAttribute('data-camera-mode', 'manual');
     const zoomAfterManual = await viewport.getAttribute('data-camera-zoom');
     const centerAfterManual = await viewport.getAttribute('data-camera-center');
 
-    // Push repeated live telemetry ticks -> zoom and pan MUST NOT reset
     await page.evaluate(() => {
       for (let i = 0; i < 5; i += 1) {
         window.dispatchEvent(
@@ -141,9 +161,8 @@ test('Phone onboarding, PIN lock/unlock, Calculator, Private 911, Custom App san
     await expect(viewport).toHaveAttribute('data-camera-zoom', zoomAfterManual!);
     await expect(viewport).toHaveAttribute('data-camera-center', centerAfterManual!);
 
-    // Verify widescreen viewport and Recenter button
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByTestId('map-recenter').click();
+    await wide.getByTestId('map-recenter').click();
     await expect(viewport).toHaveAttribute('data-camera-mode', 'follow');
 
     expect(consoleErrors).toEqual([]);

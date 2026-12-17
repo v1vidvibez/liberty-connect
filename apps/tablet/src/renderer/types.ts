@@ -49,10 +49,15 @@ export interface ReportTemplateView {
   bodyTemplate: string;
 }
 
+export type TabletAgency = 'pd' | 'sheriff' | 'fire' | 'ems' | 'civilian';
+
 export interface TabletSnapshotView {
   uid: string;
   username: string;
   role: ClientAssignableRole;
+  agency: TabletAgency;
+  callsign: string | null;
+  signedIn: boolean;
   accessDenied: boolean;
   denialReason: string | null;
   theme: 'dark' | 'light';
@@ -142,8 +147,9 @@ export interface TabletBridgeApi {
     username: string;
     serverCode: string;
     inviteCode: string;
-    role?: ClientAssignableRole;
   }) => Promise<TabletSnapshotView>;
+  signOut: () => Promise<TabletSnapshotView>;
+  windowAction: (action: 'minimize' | 'maximize' | 'close') => Promise<void>;
 }
 
 export interface LibertyConnectTabletBridge {
@@ -155,6 +161,7 @@ export interface LibertyConnectTabletBridge {
     sandbox: boolean;
     contextIsolation: boolean;
     nodeIntegration: boolean;
+    headless: boolean;
   }>;
   tablet: TabletBridgeApi;
 }

@@ -13,7 +13,7 @@ import {
   type ComputedRoute,
   type MapPixel,
 } from '@liberty-connect/map-core';
-import { LcBadge, LcButton, LcCard, LcIcon } from '@liberty-connect/ui-kit';
+import { LcIcon } from '@liberty-connect/ui-kit';
 import starterGuideRaw from '../../../../../assets/map/starter-guide.json';
 import placeholderMapUrl from '../../../../../assets/map/placeholder-map.svg';
 import type { TabletSnapshotView } from '../types.js';
@@ -65,17 +65,23 @@ export function CompactMapPanel({ snapshot }: { snapshot: TabletSnapshotView }) 
   const viewY = camera.center.v - viewH / 2;
 
   return (
-    <LcCard className="lc-mdt-stack">
-      <div className="lc-mdt-row">
-        <LcIcon name="maps" size={18} />
-        <strong>Tactical Map</strong>
-        <LcBadge>{camera.mode}</LcBadge>
-        <LcBadge>{camera.zoom.toFixed(2)}x</LcBadge>
+    <div className="lc-mdt-stack">
+      <div className="lc-section-header">
+        <div className="lc-section-title-group">
+          <span className="lc-amber-stripe" aria-hidden="true" />
+          <span className="lc-section-title">TACTICAL MAP</span>
+        </div>
+        <div className="lc-mdt-row">
+          <span className="lc-status-code">{camera.mode}</span>
+          <span className="lc-status-code">{camera.zoom.toFixed(2)}x</span>
+        </div>
       </div>
 
       {!snapshot.calibration.verified && (
         <div className="lc-mdt-banner-warn" data-testid="tablet-map-unverified">
-          Unverified Calibration — live player markers and live telemetry routing hidden.
+          <span>
+            Unverified Calibration — live player markers and live telemetry routing hidden.
+          </span>
         </div>
       )}
 
@@ -88,15 +94,16 @@ export function CompactMapPanel({ snapshot }: { snapshot: TabletSnapshotView }) 
       />
 
       {hits.length > 0 && (
-        <div className="lc-mdt-row">
+        <div className="lc-mdt-btn-row">
           {hits.map((h) => (
-            <LcButton
+            <button
               key={h.label}
-              variant="secondary"
+              type="button"
+              className="lc-mdt-btn"
               onClick={() => setRoute(computeRoute(GUIDE, { u: 460, v: 1180 }, h.map))}
             >
               {h.label}
-            </LcButton>
+            </button>
           ))}
         </div>
       )}
@@ -123,27 +130,31 @@ export function CompactMapPanel({ snapshot }: { snapshot: TabletSnapshotView }) 
         }}
       >
         <div className="lc-mdt-map-controls">
-          <LcButton
-            variant="secondary"
+          <button
+            type="button"
+            className="lc-mdt-btn"
             data-testid="tablet-map-zoom-in"
             onClick={() => setCamera((prev) => applyUserZoom(prev, prev.zoom * 1.25))}
           >
             +
-          </LcButton>
-          <LcButton
-            variant="secondary"
+          </button>
+          <button
+            type="button"
+            className="lc-mdt-btn"
             data-testid="tablet-map-pan"
             onClick={() => setCamera((prev) => applyUserPan(prev, 120, -60))}
           >
             Pan
-          </LcButton>
-          <LcButton
-            variant={camera.mode === 'manual' ? 'primary' : 'secondary'}
+          </button>
+          <button
+            type="button"
+            className={`lc-mdt-btn ${camera.mode === 'manual' ? 'lc-mdt-btn-blue' : ''}`}
             data-testid="tablet-map-recenter"
+            aria-label="Recenter tactical map"
             onClick={() => setCamera((prev) => recenterCamera(prev, { u: 1024, v: 1024 }))}
           >
             <LcIcon name="recenter" size={14} />
-          </LcButton>
+          </button>
         </div>
 
         <svg width="100%" height="100%" viewBox={`${viewX} ${viewY} ${viewW} ${viewH}`}>
@@ -176,12 +187,14 @@ export function CompactMapPanel({ snapshot }: { snapshot: TabletSnapshotView }) 
       </div>
 
       {snapshot.activeMapDestination && (
-        <LcBadge tone="ok" >
+        <span className="lc-status-code lc-status-code-ok">
           Destination: {snapshot.activeMapDestination.label}
-        </LcBadge>
+        </span>
       )}
-      {route?.hasEstimatedConnectors && <LcBadge tone="warn">Estimated connector</LcBadge>}
-      <p className="lc-mdt-muted">{ROUTE_HONESTY_DISCLAIMER}</p>
-    </LcCard>
+      {route?.hasEstimatedConnectors && (
+        <span className="lc-status-code lc-status-code-warn">Estimated connector</span>
+      )}
+      <div className="lc-mdt-muted">{ROUTE_HONESTY_DISCLAIMER}</div>
+    </div>
   );
 }

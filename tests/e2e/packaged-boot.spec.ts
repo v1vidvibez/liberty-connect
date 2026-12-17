@@ -95,7 +95,7 @@ test('Packaged Host, Phone, and Tablet binaries boot cleanly and concurrently ou
       } else if (entry.appId === 'tablet') {
         await expect(page.getByTestId('tablet-access-denied')).toBeVisible();
       } else if (entry.appId === 'phone') {
-        await expect(page.getByText('Welcome to Liberty Connect Phone')).toBeVisible();
+        await expect(page.locator('[data-os="wide"]')).toBeVisible({ timeout: 20_000 });
       }
 
       expect(consoleErrors).toEqual([]);

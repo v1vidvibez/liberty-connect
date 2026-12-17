@@ -1,16 +1,17 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
+    <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; frame-src 'self' data: blob: lcapp:; connect-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Liberty Connect Phone</title>
+    <link rel="preload" as="fetch" href="/model/iPhone_Duo_Render.usdc" crossorigin="anonymous" />
   </head>
   <body>
-    <div id="root"></div>
+    <span id="status" data-app-ready="" hidden></span>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

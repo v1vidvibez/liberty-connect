@@ -42,6 +42,16 @@ async function main() {
 
     // Strict per-app allowlist staging: ONLY compiled out/** + minimal manifest (zero node_modules, zero Host code in Phone/Tablet)
     fs.cpSync(srcOut, path.join(stageDir, 'out'), { recursive: true });
+
+    const iconIcoPath = path.join(REPO_ROOT, 'assets', 'icons', `${target.appId}.ico`);
+    const iconPngPath = path.join(REPO_ROOT, 'assets', 'icons', `${target.appId}.png`);
+    if (!fs.existsSync(iconIcoPath) || !fs.existsSync(iconPngPath)) {
+      throw new Error(
+        `Missing custom app icons for ${target.appId} in assets/icons/. Run node scripts/generate-icons.mjs first.`,
+      );
+    }
+    fs.copyFileSync(iconPngPath, path.join(stageDir, 'out', 'icon.png'));
+
     fs.writeFileSync(
       path.join(stageDir, 'package.json'),
       JSON.stringify(
@@ -79,8 +89,9 @@ async function main() {
         },
         files: ['out/**/*', 'package.json'],
         win: {
+          icon: iconIcoPath,
           target: [{ target: 'portable', arch: ['x64'] }],
-          signAndEditExecutable: false,
+          signExecutable: false,
           artifactName: '${productName}.exe',
         },
         portable: {

@@ -2,11 +2,20 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "baseUrl": ".",
     "paths": {
       "@liberty-connect/protocol": ["packages/protocol/src/index.ts"],
       "@liberty-connect/map-core": ["packages/map-core/src/index.ts"],
-      "@liberty-connect/ui-kit": ["packages/ui-kit/src/index.ts"]
+      "@liberty-connect/ui-kit": ["packages/ui-kit/src/index.ts"],
+      "@duo/uikit": ["apps/phone/src/renderer/duo/uikit/index.ts"],
+      "@duo/uikit/*": ["apps/phone/src/renderer/duo/uikit/*"],
+      "@duo/sdk": ["apps/phone/src/renderer/duo/sdk/index.ts"],
+      "@duo/sdk/*": ["apps/phone/src/renderer/duo/sdk/*"],
+      "@duo/fixtures": ["apps/phone/src/renderer/duo/fixtures/index.ts"],
+      "@duo/fixtures/*": ["apps/phone/src/renderer/duo/fixtures/*"],
+      "@duo/apps/*": ["apps/phone/src/renderer/duo/apps/*"],
+      "@duo/boot": ["apps/phone/src/renderer/lc/duo-boot.d.ts"]
     }
   },
   "include": [
@@ -19,5 +28,5 @@
     "vitest.config.ts",
     "playwright.config.ts"
   ],
-  "exclude": ["**/dist/**", "**/out/**", "**/release/**", "**/node_modules/**"]
+  "exclude": ["**/dist/**", "**/out/**", "**/release/**", "**/node_modules/**", "apps/phone/src/renderer/duo/**"]
 }

@@ -7,6 +7,7 @@ export interface PhoneRuntimeInfo {
   sandbox: boolean;
   contextIsolation: boolean;
   nodeIntegration: boolean;
+  headless: boolean;
 }
 
 contextBridge.exposeInMainWorld('libertyConnect', {
@@ -20,9 +21,12 @@ contextBridge.exposeInMainWorld('libertyConnect', {
       sandbox: info.sandbox,
       contextIsolation: info.contextIsolation,
       nodeIntegration: info.nodeIntegration,
+      headless: Boolean(info.headless),
     };
   },
   phone: {
+    windowAction: (action: 'minimize' | 'close') =>
+      ipcRenderer.invoke('lc:phone:windowAction', action),
     getSnapshot: () => ipcRenderer.invoke('lc:phone:getSnapshot'),
     completeOnboarding: (input: unknown) => ipcRenderer.invoke('lc:phone:completeOnboarding', input),
     unlockPin: (pin: string) => ipcRenderer.invoke('lc:phone:unlockPin', pin),

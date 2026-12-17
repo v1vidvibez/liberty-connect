@@ -1,17 +1,25 @@
 import { useState } from 'react';
 import type { RecordKind } from '@liberty-connect/protocol';
-import { LcBadge, LcButton, LcCard } from '@liberty-connect/ui-kit';
 import type { TabletBridgeApi, TabletSnapshotView } from '../types.js';
+
+export type ToolsSectionFocus = 'all' | 'messages' | 'roster';
 
 export function OfficerToolsView({
   api,
   snapshot,
+  sectionFocus = 'all',
   onUseTemplate,
   onUpdate,
 }: {
   api: TabletBridgeApi;
   snapshot: TabletSnapshotView;
-  onUseTemplate: (draft: { kind: RecordKind; title: string; subject: string; details: string }) => void;
+  sectionFocus?: ToolsSectionFocus;
+  onUseTemplate: (draft: {
+    kind: RecordKind;
+    title: string;
+    subject: string;
+    details: string;
+  }) => void;
   onUpdate: (next: TabletSnapshotView) => void;
 }) {
   const [shiftNote, setShiftNote] = useState('');
@@ -23,11 +31,38 @@ export function OfficerToolsView({
   const isPolice = snapshot.role === 'police';
   const hostLive = snapshot.hostStatus.status === 'live';
 
+  const heading =
+    sectionFocus === 'messages'
+      ? 'UNIT MESSAGES & SHIFT NOTES'
+      : sectionFocus === 'roster'
+        ? 'ACTIVE UNIT STATUS ROSTER'
+        : isPolice
+          ? 'OFFICER UTILITIES & COMMANDS'
+          : 'RESPONDER UTILITIES & ROSTER';
+
   return (
     <div className="lc-mdt-stack">
+      {/* Section Header */}
+      <div className="lc-section-header">
+        <div className="lc-section-title-group">
+          <span className="lc-amber-stripe" aria-hidden="true" />
+          <span className="lc-section-title">{heading}</span>
+          <span className="lc-section-subtitle">
+            Companion shift tools • unit status • verified telemetry honesty
+          </span>
+        </div>
+        <span className={`lc-status-code ${hostLive ? 'lc-status-code-ok' : 'lc-status-code-warn'}`}>
+          {hostLive ? 'HOST LIVE' : 'HOST STANDBY'}
+        </span>
+      </div>
+
+      {/* Roster & Quick DM Split */}
       <div className="lc-mdt-panel-grid">
-        <LcCard className="lc-mdt-stack">
-          <strong>Active Unit Roster</strong>
+        <section className="lc-detail-panel">
+          <div className="lc-panel-header">
+            <span>ACTIVE UNIT ROSTER</span>
+            <span className="lc-panel-count">{snapshot.unitRoster.length} units</span>
+          </div>
           <span className="lc-mdt-muted">
             Unit status badges are Companion-only unless live ER:LC feed is active.
           </span>
@@ -45,17 +80,20 @@ export function OfficerToolsView({
                   <td>{u.username}</td>
                   <td>{u.role}</td>
                   <td>
-                    <LcBadge>{u.status} (Companion-only)</LcBadge>
+                    <span className="lc-status-code">{u.status} (Companion-only)</span>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </LcCard>
+        </section>
 
-        <LcCard className="lc-mdt-stack">
-          <strong>Quick Responder DM &amp; Shift Notes</strong>
-          <div className="lc-mdt-row">
+        <section className="lc-detail-panel">
+          <div className="lc-panel-header">
+            <span>QUICK RESPONDER DM &amp; SHIFT NOTES</span>
+          </div>
+
+          <div className="lc-criteria-grid">
             <input
               aria-label="DM unit username"
               className="lc-mdt-input"
@@ -70,8 +108,11 @@ export function OfficerToolsView({
               value={dmBody}
               onChange={(e) => setDmBody(e.target.value)}
             />
-            <LcButton
-              variant="secondary"
+          </div>
+          <div className="lc-mdt-btn-row">
+            <button
+              type="button"
+              className="lc-mdt-btn lc-mdt-btn-blue"
               onClick={async () => {
                 if (!dmTo.trim() || !dmBody.trim()) return;
                 onUpdate(await api.sendQuickDm({ toUsername: dmTo, body: dmBody }));
@@ -79,13 +120,19 @@ export function OfficerToolsView({
               }}
             >
               Send DM
-            </LcButton>
+            </button>
           </div>
-          {snapshot.quickDms.slice(0, 4).map((d) => (
-            <div key={d.id} className="lc-mdt-muted">
-              {d.fromUsername} → {d.toUsername}: {d.body}
+
+          {snapshot.quickDms.length > 0 && (
+            <div className="lc-log-list">
+              {snapshot.quickDms.slice(0, 4).map((d) => (
+                <div key={d.id} className="lc-log-entry">
+                  {d.fromUsername} → {d.toUsername}: {d.body}
+                </div>
+              ))}
             </div>
-          ))}
+          )}
+
           <div className="lc-mdt-row">
             <input
               aria-label="Shift note"
@@ -94,8 +141,9 @@ export function OfficerToolsView({
               value={shiftNote}
               onChange={(e) => setShiftNote(e.target.value)}
             />
-            <LcButton
-              variant="secondary"
+            <button
+              type="button"
+              className="lc-mdt-btn"
               onClick={async () => {
                 if (!shiftNote.trim()) return;
                 onUpdate(await api.addShiftNote(shiftNote));
@@ -103,23 +151,32 @@ export function OfficerToolsView({
               }}
             >
               Log Note
-            </LcButton>
+            </button>
           </div>
-          {snapshot.shiftNotes.slice(0, 4).map((n, i) => (
-            <div key={i} className="lc-mdt-muted">
-              {n}
+
+          {snapshot.shiftNotes.length > 0 && (
+            <div className="lc-log-list">
+              {snapshot.shiftNotes.slice(0, 4).map((n, i) => (
+                <div key={i} className="lc-log-entry">
+                  {n}
+                </div>
+              ))}
             </div>
-          ))}
-        </LcCard>
+          )}
+        </section>
       </div>
 
-      <LcCard className="lc-mdt-stack">
-        <strong>Reusable Report Templates</strong>
-        <div className="lc-mdt-row">
+      {/* Reusable Report Templates */}
+      <section className="lc-detail-panel">
+        <div className="lc-panel-header">
+          <span>REUSABLE REPORT TEMPLATES</span>
+        </div>
+        <div className="lc-mdt-btn-row">
           {snapshot.reportTemplates.map((tpl) => (
-            <LcButton
+            <button
               key={tpl.id}
-              variant="secondary"
+              type="button"
+              className="lc-mdt-btn"
               onClick={() => {
                 if (isPolice) {
                   onUseTemplate({
@@ -134,21 +191,29 @@ export function OfficerToolsView({
               }}
             >
               {tpl.name}
-            </LcButton>
+            </button>
           ))}
         </div>
-      </LcCard>
+      </section>
 
+      {/* Police-Only Controlled Virtual Server Commands */}
       {isPolice && (
-        <LcCard className="lc-mdt-stack" data-testid="tablet-commands-panel">
-          <strong>Controlled Virtual Server Commands (3-State Honesty)</strong>
+        <section className="lc-detail-panel" data-testid="tablet-commands-panel">
+          <div className="lc-panel-header">
+            <span>CONTROLLED VIRTUAL SERVER COMMANDS (3-STATE HONESTY)</span>
+          </div>
+
           {!hostLive && (
             <div className="lc-mdt-banner-warn" data-testid="commands-standby-notice">
-              Host Bridge in Standby — <code>LibertyConnect-Host.exe</code> must be open to relay
-              official ER:LC commands.
+              <span>
+                Host Bridge in Standby — <code>LibertyConnect-Host.exe</code> must be open to relay
+                official ER:LC commands.
+              </span>
             </div>
           )}
+
           {cmdErr && <div className="lc-mdt-banner-danger">{cmdErr}</div>}
+
           <div className="lc-mdt-row">
             <input
               aria-label="Single-line ER:LC command"
@@ -157,7 +222,9 @@ export function OfficerToolsView({
               value={cmdInput}
               onChange={(e) => setCmdInput(e.target.value)}
             />
-            <LcButton
+            <button
+              type="button"
+              className="lc-mdt-btn lc-mdt-btn-green"
               disabled={!hostLive}
               onClick={async () => {
                 setCmdErr(null);
@@ -169,8 +236,9 @@ export function OfficerToolsView({
               }}
             >
               Send Command
-            </LcButton>
+            </button>
           </div>
+
           <table className="lc-mdt-table">
             <thead>
               <tr>
@@ -190,19 +258,22 @@ export function OfficerToolsView({
                     {r.inGameVisibleEffectVerified ? (
                       'Confirmed'
                     ) : (
-                      <LcButton
-                        variant="secondary"
-                        onClick={async () => onUpdate(await api.confirmCommandEffect(r.receiptId))}
+                      <button
+                        type="button"
+                        className="lc-mdt-btn"
+                        onClick={async () =>
+                          onUpdate(await api.confirmCommandEffect(r.receiptId))
+                        }
                       >
                         Unverified (Confirm Manually)
-                      </LcButton>
+                      </button>
                     )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </LcCard>
+        </section>
       )}
     </div>
   );

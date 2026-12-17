@@ -448,6 +448,30 @@ export class PhoneController {
     };
   }
 
+  setFirebaseConnected(connected: boolean): void {
+    this.firebaseConnected = connected;
+  }
+
+  applyCloudSync(patch: {
+    hostStatus?: HostBridgeStatus;
+    livePlayers?: PlayerTelemetryDto[];
+    serverCustomApps?: PublishedCustomApp[];
+    calibration?: { verified?: boolean; anchorCount?: number; lastReason?: string | null };
+  }): void {
+    if (patch.hostStatus) {
+      this.hostStatus = { ...patch.hostStatus };
+    }
+    if (patch.livePlayers) {
+      this.livePlayers = [...patch.livePlayers];
+    }
+    if (patch.serverCustomApps) {
+      this.serverCustomApps = [...patch.serverCustomApps];
+    }
+    if (patch.calibration) {
+      this.setCalibrationNotice(patch.calibration);
+    }
+  }
+
   // Contacts, Notes, Calendar, Reminders
   upsertContact(contact: Omit<ContactEntry, 'id'> & { id?: string }): ContactEntry {
     const entry: ContactEntry = {

@@ -1,0 +1,76 @@
+@layer reset;
+@layer reset {
+  * {
+    margin: 0;
+    box-sizing: border-box;
+    scrollbar-width: none;
+  }
+  ::-webkit-scrollbar {
+    display: none;
+  }
+  button,
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  img {
+    -webkit-user-drag: none;
+  }
+  iframe {
+    border: 0;
+    width: 100%;
+    height: 100%;
+    background: #fff;
+    display: block;
+  }
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    background: #000;
+  }
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  body {
+    font: 400 17px/22px -apple-system, BlinkMacSystemFont, system-ui, 'Helvetica Neue', sans-serif;
+    letter-spacing: -0.43px;
+    color: #1d1d1f;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  html.web body {
+    background: #f6f6f3;
+  }
+}
+
+@layer reset {
+  body > canvas {
+    position: fixed;
+    inset: 0;
+    cursor: grab;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+  }
+  body[data-ready] > canvas {
+    opacity: 1;
+  }
+  body > canvas:active {
+    cursor: grabbing;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body > canvas {
+      transition: none;
+    }
+  }
+}

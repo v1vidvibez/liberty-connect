@@ -4,28 +4,66 @@ import {
   desktopCapturer,
   dialog,
   ipcMain,
+  net,
+  protocol,
   safeStorage,
   session,
 } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import {
   CallStateSchema,
   EmergencyServiceTargetSchema,
+  HostBridgeStatusSchema,
+  LCAPP_CSP,
   PROTOCOL_VERSION,
+  PlayerTelemetryDtoSchema,
+  PublishedCustomAppSchema,
+  RtdbPaths,
   SharedCloudConfigSchema,
+  type ActorContext,
+  type Unsubscribe,
 } from '@liberty-connect/protocol';
 import cloudConfigRaw from '../../../../assets/cloud-config.json';
+import { FirebasePhoneAdapter } from './firebasePhoneAdapter.js';
 import { DiskLocalMediaStore } from './localMediaStore.js';
 import { PhoneController } from './phoneStore.js';
 import {
   PinLockDiskStore,
   createElectronPhoneVault,
+  type PhoneSecretVault,
 } from './securityStore.js';
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'lc-phone',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
+  {
+    scheme: 'lcapp',
+    privileges: {
+      standard: true,
+      secure: true,
+    },
+  },
+]);
 
 const APP_ID = 'phone' as const;
 const PROFILE_DIR = 'Phone';
+
+if (process.env.LIBERTY_CONNECT_HEADLESS === '1') {
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+  app.commandLine.appendSwitch('disable-renderer-backgrounding');
+  app.commandLine.appendSwitch('disable-background-timer-throttling');
+}
 
 const customUserData = process.env.LIBERTY_CONNECT_USER_DATA;
 const resolvedUserData = customUserData
@@ -39,20 +77,58 @@ if (!gotLock) {
 }
 
 const CSP_POLICY =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; frame-src 'self' data: blob: lcapp:; connect-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 let mainWindow: BrowserWindow | null = null;
 let phoneController: PhoneController | null = null;
 let mediaStore: DiskLocalMediaStore | null = null;
+let phoneVault: PhoneSecretVault | null = null;
+let firebaseAdapter: FirebasePhoneAdapter | null = null;
+let cloudUnsubs: Unsubscribe[] = [];
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.avif': 'image/avif',
+  '.usdc': 'application/octet-stream',
+  '.woff2': 'font/woff2',
+};
+
+const PHONE_WIDTH = 818;
+const PHONE_HEIGHT = 664;
+
+function resolvePhoneIconPath(): string | undefined {
+  const candidates = [
+    path.join(__dirname, '../icon.png'),
+    path.resolve(__dirname, '../../../../assets/icons/phone.png'),
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate));
+}
 
 function createMainWindow(): void {
+  const isHeadless = process.env.LIBERTY_CONNECT_HEADLESS === '1';
+  const iconPath = resolvePhoneIconPath();
   const win = new BrowserWindow({
-    width: 440,
-    height: 840,
-    minWidth: 380,
-    minHeight: 680,
-    show: process.env.LIBERTY_CONNECT_HEADLESS !== '1',
+    width: PHONE_WIDTH,
+    height: PHONE_HEIGHT,
+    minWidth: 680,
+    minHeight: 420,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    center: true,
+    show: !isHeadless,
     title: 'Liberty Connect Phone',
+    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -60,6 +136,7 @@ function createMainWindow(): void {
       sandbox: true,
       webSecurity: true,
       allowRunningInsecureContent: false,
+      ...(isHeadless ? { backgroundThrottling: false } : {}),
     },
   });
 
@@ -69,7 +146,7 @@ function createMainWindow(): void {
     if (allowedDev && targetUrl.startsWith(allowedDev)) {
       return;
     }
-    if (!targetUrl.startsWith('file://')) {
+    if (!targetUrl.startsWith('lc-phone://app/') && !targetUrl.startsWith('file://')) {
       event.preventDefault();
     }
   });
@@ -77,7 +154,7 @@ function createMainWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
-    void win.loadFile(path.join(__dirname, '../renderer/index.html'));
+    void win.loadURL('lc-phone://app/index.html');
   }
 
   mainWindow = win;
@@ -91,7 +168,15 @@ function registerPhoneIpc(ctrl: PhoneController, media: DiskLocalMediaStore): vo
     sandbox: true,
     contextIsolation: true,
     nodeIntegration: false,
+    headless: process.env.LIBERTY_CONNECT_HEADLESS === '1',
   }));
+
+  ipcMain.handle('lc:phone:windowAction', (_e, rawAction: unknown) => {
+    const action = z.enum(['minimize', 'close']).parse(rawAction);
+    if (!mainWindow) return;
+    if (action === 'minimize') mainWindow.minimize();
+    else if (action === 'close') mainWindow.close();
+  });
 
   ipcMain.handle('lc:phone:getSnapshot', () => ctrl.getSnapshot());
 
@@ -435,6 +520,7 @@ function registerPhoneIpc(ctrl: PhoneController, media: DiskLocalMediaStore): vo
       })
       .parse(raw);
     ctrl.savePairingCredentials(parsed);
+    void connectCloudIfConfigured(ctrl, phoneVault);
     return ctrl.getSnapshot();
   });
 
@@ -448,6 +534,7 @@ function registerPhoneIpc(ctrl: PhoneController, media: DiskLocalMediaStore): vo
       .parse(raw);
     const sharedCloud = SharedCloudConfigSchema.safeParse(cloudConfigRaw);
     ctrl.joinServer(parsed, sharedCloud.success ? sharedCloud.data : null);
+    void connectCloudIfConfigured(ctrl, phoneVault);
     return ctrl.getSnapshot();
   });
 
@@ -464,6 +551,75 @@ function registerPhoneIpc(ctrl: PhoneController, media: DiskLocalMediaStore): vo
   });
 }
 
+async function connectCloudIfConfigured(
+  ctrl: PhoneController,
+  vault: PhoneSecretVault | null,
+): Promise<void> {
+  for (const unsub of cloudUnsubs) {
+    try {
+      unsub();
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+  cloudUnsubs = [];
+
+  if (!vault) return;
+  const creds = vault.getPairingCredentials();
+  if (
+    !creds ||
+    creds.firebaseConfig.apiKey === 'local-standalone' ||
+    creds.firebaseConfig.databaseURL.endsWith('.invalid')
+  ) {
+    ctrl.setFirebaseConnected(false);
+    return;
+  }
+
+  try {
+    firebaseAdapter ??= new FirebasePhoneAdapter();
+    const { uid } = await firebaseAdapter.connect(creds.firebaseConfig);
+    ctrl.setFirebaseConnected(true);
+    const snap = ctrl.getSnapshot();
+    const actor: ActorContext = { uid, role: snap.role, isHost: false };
+
+    cloudUnsubs.push(
+      firebaseAdapter.subscribe(actor, RtdbPaths.publicHostStatus(), (val) => {
+        const parsed = HostBridgeStatusSchema.safeParse(val);
+        if (parsed.success) ctrl.applyCloudSync({ hostStatus: parsed.data });
+      }),
+      firebaseAdapter.subscribe(actor, RtdbPaths.publicTelemetry(), (val) => {
+        if (!val || typeof val !== 'object') return;
+        const players = Object.values(val as Record<string, unknown>)
+          .map((item) => PlayerTelemetryDtoSchema.safeParse(item))
+          .filter((res) => res.success)
+          .map((res) => res.data);
+        ctrl.applyCloudSync({ livePlayers: players });
+      }),
+      firebaseAdapter.subscribe(actor, RtdbPaths.publicCalibration(), (val) => {
+        if (!val || typeof val !== 'object') return;
+        const v = val as { verified?: unknown; anchorCount?: unknown; lastReason?: unknown };
+        ctrl.applyCloudSync({
+          calibration: {
+            verified: v.verified === true,
+            anchorCount: typeof v.anchorCount === 'number' ? v.anchorCount : 0,
+            lastReason: typeof v.lastReason === 'string' ? v.lastReason : null,
+          },
+        });
+      }),
+      firebaseAdapter.subscribe(actor, RtdbPaths.publicCustomApps(), (val) => {
+        if (!val || typeof val !== 'object') return;
+        const apps = Object.values(val as Record<string, unknown>)
+          .map((item) => PublishedCustomAppSchema.safeParse(item))
+          .filter((res) => res.success)
+          .map((res) => res.data);
+        ctrl.applyCloudSync({ serverCustomApps: apps });
+      }),
+    );
+  } catch {
+    ctrl.setFirebaseConnected(false);
+  }
+}
+
 app.on('second-instance', () => {
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -472,6 +628,65 @@ app.on('second-instance', () => {
 });
 
 void app.whenReady().then(() => {
+  const rendererRoot = path.resolve(__dirname, '../renderer');
+  protocol.handle('lc-phone', (request) => {
+    const reqUrl = new URL(request.url);
+    let relPath = decodeURIComponent(reqUrl.pathname).replace(/^\/+/, '');
+    if (!relPath || relPath.endsWith('/')) {
+      relPath = `${relPath}index.html`;
+    }
+    const resolved = path.resolve(rendererRoot, relPath);
+    if (!resolved.startsWith(rendererRoot + path.sep) && resolved !== rendererRoot) {
+      return new Response('Forbidden', { status: 403 });
+    }
+    if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
+      return new Response('Not Found', { status: 404 });
+    }
+    const ext = path.extname(resolved).toLowerCase();
+    const mime = MIME_BY_EXT[ext] ?? 'application/octet-stream';
+    return net.fetch(pathToFileURL(resolved).toString()).then(
+      (res) =>
+        new Response(res.body, {
+          status: res.status,
+          headers: {
+            'Content-Type': mime,
+            'Access-Control-Allow-Origin': '*',
+          },
+        }),
+    );
+  });
+
+  protocol.handle('lcapp', (request) => {
+    try {
+      const reqUrl = new URL(request.url);
+      const appId = decodeURIComponent(reqUrl.pathname.replace(/^\/+/, ''));
+      const snap = phoneController?.getSnapshot();
+      const target =
+        snap?.localCustomApps.find((a) => a.appId === appId) ??
+        snap?.serverCustomApps.find((a) => a.appId === appId);
+      if (target) {
+        const storage = snap?.customAppStorage[appId] ?? {};
+        const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${LCAPP_CSP.replace(/"/g, '&quot;')}">`;
+        const bridgeScript = `<script>window.libertyConnect={storage:(function(d,id){return{get:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},set:function(k,v){var s=String(v);d[k]=s;parent.postMessage({type:'lc:app:storage:set',appId:id,key:String(k),value:s},'*')},all:function(){return Object.assign({},d)}}})(${JSON.stringify(storage)},${JSON.stringify(appId)})};</script>`;
+        const injection = `${cspMeta}${bridgeScript}`;
+        const html = /<head\b[^>]*>/i.test(target.htmlSource)
+          ? target.htmlSource.replace(/<head\b[^>]*>/i, (m) => `${m}${injection}`)
+          : `<!doctype html><html><head>${injection}</head><body>${target.htmlSource}</body></html>`;
+        return new Response(html, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Security-Policy': LCAPP_CSP,
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+    } catch {
+      // Invalid custom app request
+    }
+    return new Response('Custom app not found', { status: 404 });
+  });
+
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
     if (permission === 'media' && phoneController?.isCaptureConsentGranted()) {
       callback(true);
@@ -481,23 +696,26 @@ void app.whenReady().then(() => {
   });
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const policy = details.url.startsWith('lcapp:') ? LCAPP_CSP : CSP_POLICY;
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [CSP_POLICY],
+        'Content-Security-Policy': [policy],
       },
     });
   });
 
   mediaStore = new DiskLocalMediaStore(resolvedUserData);
+  phoneVault = createElectronPhoneVault(resolvedUserData, safeStorage);
   phoneController = new PhoneController({
     userDataDir: resolvedUserData,
     pinStore: new PinLockDiskStore(resolvedUserData),
-    vault: createElectronPhoneVault(resolvedUserData, safeStorage),
+    vault: phoneVault,
     mediaStore,
   });
 
   registerPhoneIpc(phoneController, mediaStore);
+  void connectCloudIfConfigured(phoneController, phoneVault);
   createMainWindow();
 });
 

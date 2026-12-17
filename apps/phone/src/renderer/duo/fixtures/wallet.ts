@@ -1,0 +1,253 @@
+// The Wallet book: passes and their transaction ledgers in one module-level
+// store both displays read, persisted under a single localStorage key (the
+// baked-app way, decisions 59). Only edits land in storage; the seed is the
+// same on every visit. `face` is a semantic key - the app maps it to an
+// `appAppearance.wallet*` gradient so colours stay in tokens.
+
+import { getPhoneSnapshot, subscribePhoneSnapshot } from '../../lc/bridgeStore.ts'
+
+const KEY = 'duo.wallet.v1'
+
+export type FaceId = 'titanium' | 'cash' | 'transit' | 'loop' | 'badge' | 'key' | 'event' | 'ticket' | 'plain'
+
+export type PassGroup = 'cards' | 'transit' | 'passes'
+
+export type Txn = {
+  id: string
+  merchant: string
+  /** A Sym name for the row's leading icon. */
+  icon: string
+  when: string
+  amount: string
+}
+
+export type Pass = {
+  id: string
+  name: string
+  group: PassGroup
+  /** Which gradient the face paints. */
+  face: FaceId
+  /** White ink on the face; titanium takes dark ink. */
+  ink: 'light' | 'dark'
+  /** A Sym name: the face's watermark and the row icon's glyph. */
+  icon: string
+  /** The line under the name: a balance, a validity, a use. */
+  detail: string
+  last4?: string
+  txns: Txn[]
+}
+
+export type Book = { schema: 1; passes: Pass[] }
+
+const txn = (merchant: string, icon: string, when: string, amount: string): Txn => ({
+  id: `t-${merchant.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${when.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+  merchant,
+  icon,
+  when,
+  amount
+})
+
+const seed = (): Book => ({
+  schema: 1,
+  passes: [
+    {
+      id: 'p-rp-pass',
+      name: 'Liberty Connect RP Pass',
+      group: 'cards',
+      face: 'titanium',
+      ink: 'dark',
+      icon: 'building',
+      detail: '0 RP · Companion Points',
+      last4: 'RP01',
+      txns: []
+    },
+    {
+      id: 'p-county-id',
+      name: 'Liberty County License',
+      group: 'cards',
+      face: 'cash',
+      ink: 'light',
+      icon: 'personFill',
+      detail: 'Class D · Active',
+      last4: 'LCID',
+      txns: [txn('DMV River City', 'building', 'Issued', 'Active')]
+    },
+    {
+      id: 'p-agency-badge',
+      name: 'County Service Pass',
+      group: 'passes',
+      face: 'badge',
+      ink: 'light',
+      icon: 'star',
+      detail: 'Civilian · Liberty County',
+      txns: []
+    }
+  ]
+})
+
+let book: Book = (() => {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) {
+      const v = JSON.parse(raw) as Book
+      if (v.schema === 1) return v
+    }
+  } catch { /* ignore */ }
+  const fresh = seed()
+  try {
+    localStorage.setItem(KEY, JSON.stringify(fresh))
+  } catch { /* ignore */ }
+  return fresh
+})()
+
+/** The part of os.storage the book needs when a sandboxed release hands it in. */
+export type BookStorage = {
+  get(k: string): Promise<string | null>
+  set(k: string, v: string): Promise<unknown>
+  snapshot(): Promise<{ rev: number; entries: [string, string][] }>
+  watch(since: number, fn: (e: { k: string; v: string | null }) => void): () => void
+}
+/** Set when the book is bound to app storage; baked callers keep localStorage. */
+let kv: BookStorage | undefined
+let lastWritten = ''
+
+const subs = new Set<() => void>()
+const persist = () => {
+  const raw = JSON.stringify(book)
+  lastWritten = raw
+  if (kv) return void kv.set(KEY, raw).catch(() => {})
+  try {
+    localStorage.setItem(KEY, raw)
+  } catch { /* ignore */ }
+}
+
+const apply = (raw: string) => {
+  if (raw === lastWritten) return
+  try {
+    const v = JSON.parse(raw) as Book
+    if (v.schema === 1) {
+      lastWritten = raw
+      book = v
+      for (const fn of subs) fn()
+    }
+  } catch { /* ignore */ }
+}
+
+/**
+ * Bind the book to the app's os.storage, awaited between os.connect() and the
+ * first render: the snapshot loads what is stored, the watch folds in writes
+ * the other display makes, and an empty store gets the seed written back so
+ * both copies start from the same book.
+ */
+/** Sync RP balance, ledger, and county profile from Liberty Connect snapshot. */
+function syncWalletFromSnapshot() {
+  const snap = getPhoneSnapshot()
+  const rpTxns: Txn[] = snap.walletLedger.map((entry) => ({
+    id: entry.txId,
+    merchant: entry.memo || `${entry.fromUid} → ${entry.toUid}`,
+    icon: 'building',
+    when: new Date(entry.createdAt).toLocaleDateString(),
+    amount: `${entry.toUid === snap.username || entry.amount >= 0 ? '+' : ''}${entry.amount} RP`
+  }))
+  book = {
+    ...book,
+    passes: book.passes.map((p) => {
+      if (p.id === 'p-rp-pass') {
+        return { ...p, detail: `${snap.walletBalance} RP · Companion Points`, txns: rpTxns }
+      }
+      if (p.id === 'p-county-id') {
+        return { ...p, detail: `${snap.username || 'Player'} · Active` }
+      }
+      if (p.id === 'p-agency-badge') {
+        return { ...p, detail: `${snap.role || 'civilian'} · Liberty County` }
+      }
+      return p
+    })
+  }
+  for (const fn of subs) fn()
+}
+subscribePhoneSnapshot(syncWalletFromSnapshot)
+
+export async function hydrateBook(storage: BookStorage) {
+  kv = storage
+  let found = false
+  try {
+    const snap = await storage.snapshot()
+    for (const [k, v] of snap.entries) {
+      if (k === KEY) {
+        apply(v)
+        found = true
+      }
+    }
+    storage.watch(snap.rev, (e) => {
+      if (e.k === KEY && e.v !== null) apply(e.v)
+    })
+  } catch { /* ignore */ }
+  if (!found) persist()
+}
+const set = (next: Book) => {
+  book = next
+  persist()
+  for (const fn of subs) fn()
+}
+
+export const walletStore = {
+  subscribe: (fn: () => void) => {
+    subs.add(fn)
+    return () => subs.delete(fn)
+  },
+  get: () => book
+}
+
+export const GROUPS: { id: PassGroup | 'all'; name: string }[] = [
+  { id: 'all', name: 'All' },
+  { id: 'cards', name: 'Cards' },
+  { id: 'transit', name: 'Transit' },
+  { id: 'passes', name: 'Passes' }
+]
+
+export const groupName = (id: string) => GROUPS.find((g) => g.id === id)?.name ?? 'All'
+
+export const passesOf = (group: string) => book.passes.filter((p) => group === 'all' || p.group === group)
+
+export const passOf = (id: string) => book.passes.find((p) => p.id === id)
+
+/** The face and icon a new pass of a group takes: graphite for a card. */
+const NEW_FACE: Record<PassGroup, { face: FaceId; icon: string; detail: string }> = {
+  cards: { face: 'plain', icon: 'building', detail: 'Balance $0.00' },
+  transit: { face: 'loop', icon: 'tram', detail: 'Ready to ride' },
+  passes: { face: 'ticket', icon: 'star', detail: 'Added today' }
+}
+
+let seq = 0
+export function addPass(name: string, group: PassGroup) {
+  const t = NEW_FACE[group]
+  const id = `p-${Date.now().toString(36)}-${seq++}`
+  const pass: Pass = {
+    id,
+    name: name.trim() || `New ${(GROUPS.find((g) => g.id === group)?.name ?? 'Pass').replace(/s$/, '')}`,
+    group,
+    face: t.face,
+    ink: 'light',
+    icon: t.icon,
+    detail: t.detail,
+    ...(group === 'cards' ? { last4: String(1000 + Math.floor(Math.random() * 9000)) } : {}),
+    txns: []
+  }
+  set({ ...book, passes: [...book.passes, pass] })
+  return id
+}
+
+export function removePass(id: string) {
+  set({ ...book, passes: book.passes.filter((p) => p.id !== id) })
+}
+
+/** A completed Apple Pay charge lands on the card's ledger as a pending row. */
+export function charge(id: string) {
+  const p = passOf(id)
+  if (!p) return
+  const amounts = ['$4.20', '$12.60', '$24.00']
+  const amount = amounts[p.txns.length % amounts.length]!
+  const t: Txn = { id: `t-${Date.now().toString(36)}`, merchant: 'Duo Café', icon: 'cup', when: 'Pending', amount }
+  set({ ...book, passes: book.passes.map((q) => (q.id === id ? { ...q, txns: [t, ...q.txns] } : q)) })
+}

@@ -1,20 +1,27 @@
 import { randomBytes } from 'node:crypto';
 import type { MapGuide } from '@liberty-connect/map-core';
 import {
+  AgencyTypeSchema,
   EphemeralMediaRelayService,
   ErrorCode,
   HOST_LIVE_BANNER,
   HOST_STANDBY_BANNER,
+  ManagedAccountSchema,
   ProtocolError,
   RtdbPaths,
   ServerConfigSchema,
+  agencyToRole,
   can,
+  inferAgencyFromTeamOrName,
   isCloudConfigReady,
   parseAndValidateLcAppHtml,
+  type AccountStatus,
   type ActorContext,
+  type AgencyType,
   type ClientAssignableRole,
   type CommandReceipt,
   type InviteRecord,
+  type ManagedAccount,
   type PlayerTelemetryDto,
   type PublishedCustomApp,
   type ServerConfig,
@@ -43,6 +50,29 @@ export interface HostAppSettings {
   serverId: string | null;
   firebaseConfig: FirebaseConfig | null;
   serverConfig: ServerConfig;
+  managedAccounts: ManagedAccount[];
+  localCustomApps: PublishedCustomApp[];
+}
+
+export interface CreateAccountInput {
+  username: string;
+  callsign?: string;
+  badgeNumber?: string;
+  agency?: AgencyType;
+  walletBalance?: number;
+  status?: AccountStatus;
+  notes?: string;
+}
+
+export interface UpdateAccountInput {
+  uid: string;
+  username?: string;
+  callsign?: string;
+  badgeNumber?: string;
+  agency?: AgencyType;
+  walletBalance?: number;
+  status?: AccountStatus;
+  notes?: string;
 }
 
 export interface HostSnapshotView {
@@ -62,6 +92,7 @@ export interface HostSnapshotView {
     maxPlayers: number;
   };
   livePlayers: PlayerTelemetryDto[];
+  managedAccounts: ManagedAccount[];
   pairedDevices: PairedDeviceRecord[];
   invites: InviteRecord[];
   commandReceipts: CommandReceipt[];
@@ -142,6 +173,15 @@ export class HostController {
       serverId: deps.initialSettings?.serverId ?? null,
       firebaseConfig: deps.initialSettings?.firebaseConfig ?? null,
       serverConfig: deps.initialSettings?.serverConfig ?? DEFAULT_SERVER_CONFIG,
+      managedAccounts: Array.isArray(deps.initialSettings?.managedAccounts)
+        ? deps.initialSettings.managedAccounts
+            .map((a) => ManagedAccountSchema.safeParse(a))
+            .filter((r): r is { success: true; data: ManagedAccount } => r.success)
+            .map((r) => r.data)
+        : [],
+      localCustomApps: Array.isArray(deps.initialSettings?.localCustomApps)
+        ? deps.initialSettings.localCustomApps
+        : [],
     };
 
     this.erlcClient = new ErlcApiV2Client({
@@ -189,6 +229,168 @@ export class HostController {
 
   private saveSettings(): void {
     this.persistSettingsFn?.(this.settings);
+  }
+
+  private isStoreDisconnectedError(err: unknown): boolean {
+    return err instanceof Error && /not connected/i.test(err.message);
+  }
+
+  private async syncAccountToStore(account: ManagedAccount): Promise<void> {
+    try {
+      const existingRole = await this.store.get<Record<string, unknown>>(
+        this.hostActor,
+        RtdbPaths.role(account.uid),
+      );
+      await this.store.set(this.hostActor, RtdbPaths.role(account.uid), {
+        ...(existingRole ?? {}),
+        uid: account.uid,
+        username: account.username,
+        agency: account.agency,
+        role: account.role,
+        overrideRole: account.role,
+        callsign: account.callsign,
+        badgeNumber: account.badgeNumber,
+        status: account.status,
+        isHost: false,
+        updatedAt: account.updatedAt,
+      });
+      await this.store.set(this.hostActor, RtdbPaths.publicDirectory(account.uid), {
+        uid: account.uid,
+        username: account.username,
+        agency: account.agency,
+        role: account.role,
+        callsign: account.callsign,
+        status: account.status,
+        deviceType: (existingRole?.deviceType as 'phone' | 'tablet' | undefined) ?? 'phone',
+        updatedAt: account.updatedAt,
+      });
+      await this.store.set(this.hostActor, RtdbPaths.userWallet(account.uid), {
+        balance: account.walletBalance,
+        updatedAt: account.updatedAt,
+      });
+    } catch (err) {
+      if (!this.isStoreDisconnectedError(err)) {
+        throw err;
+      }
+    }
+  }
+
+  async createAccount(input: CreateAccountInput): Promise<ManagedAccount> {
+    if (!can(this.hostActor.role, 'host.manager', { isHostLocal: this.hostActor.isHost })) {
+      throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Only Host-local owner may manage accounts.');
+    }
+    const cleanUsername = input.username.trim();
+    if (cleanUsername.length < 2 || cleanUsername.length > 32) {
+      throw new ProtocolError(
+        ErrorCode.E_SCHEMA,
+        'Roblox username must be 2 to 32 characters.',
+      );
+    }
+    const duplicate = this.settings.managedAccounts.find(
+      (acct) => acct.username.toLowerCase() === cleanUsername.toLowerCase(),
+    );
+    if (duplicate) {
+      throw new ProtocolError(
+        ErrorCode.E_SCHEMA,
+        `An account for "${cleanUsername}" already exists.`,
+      );
+    }
+
+    const agency = AgencyTypeSchema.parse(input.agency ?? 'civilian');
+    const role = agencyToRole(agency);
+    const nowMs = this.now();
+    const uid = `acct-${randomBytes(6).toString('hex')}`;
+
+    const account = ManagedAccountSchema.parse({
+      uid,
+      username: cleanUsername,
+      callsign: (input.callsign ?? '').trim(),
+      badgeNumber: (input.badgeNumber ?? '').trim(),
+      agency,
+      role,
+      walletBalance: Math.max(0, Math.trunc(input.walletBalance ?? 0)),
+      status: input.status ?? 'active',
+      notes: (input.notes ?? '').trim(),
+      createdAt: nowMs,
+      updatedAt: nowMs,
+    });
+
+    this.settings.managedAccounts = [account, ...this.settings.managedAccounts];
+    this.saveSettings();
+    await this.syncAccountToStore(account);
+    return account;
+  }
+
+  async updateAccount(input: UpdateAccountInput): Promise<ManagedAccount> {
+    if (!can(this.hostActor.role, 'host.manager', { isHostLocal: this.hostActor.isHost })) {
+      throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Only Host-local owner may manage accounts.');
+    }
+    const idx = this.settings.managedAccounts.findIndex((a) => a.uid === input.uid);
+    if (idx === -1) {
+      throw new ProtocolError(ErrorCode.E_NOT_FOUND, 'Player account not found.');
+    }
+    const existing = this.settings.managedAccounts[idx]!;
+    const nextUsername = input.username !== undefined ? input.username.trim() : existing.username;
+    const duplicate = this.settings.managedAccounts.find(
+      (acct) =>
+        acct.uid !== existing.uid &&
+        acct.username.toLowerCase() === nextUsername.toLowerCase(),
+    );
+    if (duplicate) {
+      throw new ProtocolError(
+        ErrorCode.E_SCHEMA,
+        `Another account already uses username "${nextUsername}".`,
+      );
+    }
+
+    const nextAgency =
+      input.agency !== undefined ? AgencyTypeSchema.parse(input.agency) : existing.agency;
+    const nextRole = agencyToRole(nextAgency);
+    const nextBalance =
+      input.walletBalance !== undefined
+        ? Math.max(0, Math.trunc(input.walletBalance))
+        : existing.walletBalance;
+
+    const updated = ManagedAccountSchema.parse({
+      ...existing,
+      username: nextUsername,
+      callsign: input.callsign !== undefined ? input.callsign.trim() : existing.callsign,
+      badgeNumber:
+        input.badgeNumber !== undefined ? input.badgeNumber.trim() : existing.badgeNumber,
+      agency: nextAgency,
+      role: nextRole,
+      walletBalance: nextBalance,
+      status: input.status ?? existing.status,
+      notes: input.notes !== undefined ? input.notes.trim() : existing.notes,
+      updatedAt: this.now(),
+    });
+
+    const nextList = [...this.settings.managedAccounts];
+    nextList[idx] = updated;
+    this.settings.managedAccounts = nextList;
+    this.saveSettings();
+    await this.syncAccountToStore(updated);
+    return updated;
+  }
+
+  async deleteAccount(uid: string): Promise<void> {
+    if (!can(this.hostActor.role, 'host.manager', { isHostLocal: this.hostActor.isHost })) {
+      throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Only Host-local owner may manage accounts.');
+    }
+    const before = this.settings.managedAccounts.length;
+    this.settings.managedAccounts = this.settings.managedAccounts.filter((a) => a.uid !== uid);
+    if (this.settings.managedAccounts.length === before) {
+      throw new ProtocolError(ErrorCode.E_NOT_FOUND, 'Player account not found.');
+    }
+    this.saveSettings();
+    try {
+      await this.store.remove(this.hostActor, RtdbPaths.role(uid));
+      await this.store.remove(this.hostActor, RtdbPaths.publicDirectory(uid));
+    } catch (err) {
+      if (!this.isStoreDisconnectedError(err)) {
+        throw err;
+      }
+    }
   }
 
   getHostActor(): ActorContext {
@@ -437,12 +639,30 @@ export class HostController {
     const devices = await this.pairing.listPairedDevices();
     const target = devices.find((d) => d.uid === uid);
     const livePlayer = target ? this.livePlayers.find((p) => p.username === target.username) : undefined;
-    return this.pairing.setUserRoleOverride(
+    const updated = await this.pairing.setUserRoleOverride(
       this.hostActor,
       uid,
       overrideRole,
       livePlayer?.team ?? null,
     );
+    const acctIdx = this.settings.managedAccounts.findIndex(
+      (a) => a.uid === uid || a.username.toLowerCase() === updated.username.toLowerCase(),
+    );
+    if (acctIdx !== -1) {
+      const currentAcct = this.settings.managedAccounts[acctIdx]!;
+      const nextAgency =
+        agencyToRole(currentAcct.agency) === updated.role
+          ? currentAcct.agency
+          : inferAgencyFromTeamOrName(livePlayer?.team ?? updated.username, updated.role);
+      this.settings.managedAccounts[acctIdx] = {
+        ...currentAcct,
+        agency: nextAgency,
+        role: updated.role,
+        updatedAt: this.now(),
+      };
+      this.saveSettings();
+    }
+    return updated;
   }
 
   async revokeDevice(uid: string): Promise<void> {
@@ -467,7 +687,31 @@ export class HostController {
       memo: memo.trim().slice(0, 200),
       createdAt,
     };
-    await this.store.set(this.hostActor, RtdbPaths.walletLedgerEntry(txId), entry);
+
+    const acctIdx = this.settings.managedAccounts.findIndex(
+      (a) => a.uid === toUid || a.username.toLowerCase() === toUid.toLowerCase(),
+    );
+    if (acctIdx !== -1) {
+      const acct = this.settings.managedAccounts[acctIdx]!;
+      const updatedAcct: ManagedAccount = {
+        ...acct,
+        walletBalance: acct.walletBalance + amount,
+        updatedAt: createdAt,
+      };
+      const nextList = [...this.settings.managedAccounts];
+      nextList[acctIdx] = updatedAcct;
+      this.settings.managedAccounts = nextList;
+      this.saveSettings();
+      await this.syncAccountToStore(updatedAcct);
+    }
+
+    try {
+      await this.store.set(this.hostActor, RtdbPaths.walletLedgerEntry(txId), entry);
+    } catch (err) {
+      if (!this.isStoreDisconnectedError(err)) {
+        throw err;
+      }
+    }
     return entry;
   }
 
@@ -532,7 +776,18 @@ export class HostController {
       publishedAt: this.now(),
       publishedBy: 'HostOwner',
     };
-    await this.store.set(this.hostActor, RtdbPaths.customApp(published.appId), published);
+    this.settings.localCustomApps = [
+      published,
+      ...this.settings.localCustomApps.filter((a) => a.appId !== published.appId),
+    ];
+    this.saveSettings();
+    try {
+      await this.store.set(this.hostActor, RtdbPaths.customApp(published.appId), published);
+    } catch (err) {
+      if (!this.isStoreDisconnectedError(err)) {
+        throw err;
+      }
+    }
     return published;
   }
 
@@ -540,7 +795,15 @@ export class HostController {
     if (!can(this.hostActor.role, 'host.customApps.approve', { isHostLocal: this.hostActor.isHost })) {
       throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Only Host-local owner may remove custom apps.');
     }
-    await this.store.remove(this.hostActor, RtdbPaths.customApp(appId));
+    this.settings.localCustomApps = this.settings.localCustomApps.filter((a) => a.appId !== appId);
+    this.saveSettings();
+    try {
+      await this.store.remove(this.hostActor, RtdbPaths.customApp(appId));
+    } catch (err) {
+      if (!this.isStoreDisconnectedError(err)) {
+        throw err;
+      }
+    }
   }
 
   async resetCalibration(): Promise<PublishedCalibrationState> {
@@ -550,7 +813,10 @@ export class HostController {
   async getSnapshot(): Promise<HostSnapshotView> {
     let pairedDevices: PairedDeviceRecord[] = [];
     let invites: InviteRecord[] = [];
-    const customApps: PublishedCustomApp[] = [];
+    const customAppsMap = new Map<string, PublishedCustomApp>();
+    for (const localApp of this.settings.localCustomApps) {
+      customAppsMap.set(localApp.appId, localApp);
+    }
 
     if (this.firebaseConnected || this.store instanceof Object) {
       try {
@@ -562,12 +828,16 @@ export class HostController {
             this.hostActor,
             RtdbPaths.customApp(id),
           );
-          if (app) customApps.push(app);
+          if (app) customAppsMap.set(app.appId, app);
         }
       } catch {
         // Store not yet connected
       }
     }
+
+    const customApps = Array.from(customAppsMap.values()).sort(
+      (a, b) => b.publishedAt - a.publishedAt,
+    );
 
     return {
       wizardCompleted: this.settings.wizardCompleted,
@@ -582,6 +852,7 @@ export class HostController {
       erlcTelemetry: this.erlcClient.getTelemetry(),
       serverInfo: this.serverInfo,
       livePlayers: [...this.livePlayers],
+      managedAccounts: [...this.settings.managedAccounts],
       pairedDevices,
       invites,
       commandReceipts: this.commandService.getReceipts(),

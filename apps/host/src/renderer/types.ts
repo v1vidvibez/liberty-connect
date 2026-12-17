@@ -1,4 +1,15 @@
-import type { ClientAssignableRole, CommandReceipt, InviteRecord, PlayerTelemetryDto, PublishedCustomApp, ServerConfig, WalletLedgerEntry } from '@liberty-connect/protocol';
+import type {
+  AccountStatus,
+  AgencyType,
+  ClientAssignableRole,
+  CommandReceipt,
+  InviteRecord,
+  ManagedAccount,
+  PlayerTelemetryDto,
+  PublishedCustomApp,
+  ServerConfig,
+  WalletLedgerEntry,
+} from '@liberty-connect/protocol';
 
 export interface HostSnapshotView {
   wizardCompleted: boolean;
@@ -34,6 +45,7 @@ export interface HostSnapshotView {
     maxPlayers: number;
   };
   livePlayers: PlayerTelemetryDto[];
+  managedAccounts: ManagedAccount[];
   pairedDevices: Array<{
     uid: string;
     username: string;
@@ -93,6 +105,26 @@ export interface LibertyConnectHostApi {
   }>;
   startPolling: () => Promise<{ ok: true }>;
   stopPolling: () => Promise<{ ok: true }>;
+  createAccount: (input: {
+    username: string;
+    callsign?: string;
+    badgeNumber?: string;
+    agency?: AgencyType;
+    walletBalance?: number;
+    status?: AccountStatus;
+    notes?: string;
+  }) => Promise<ManagedAccount>;
+  updateAccount: (input: {
+    uid: string;
+    username?: string;
+    callsign?: string;
+    badgeNumber?: string;
+    agency?: AgencyType;
+    walletBalance?: number;
+    status?: AccountStatus;
+    notes?: string;
+  }) => Promise<ManagedAccount>;
+  deleteAccount: (uid: string) => Promise<{ ok: true }>;
   createInvite: (input: {
     username: string;
     deviceType: 'phone' | 'tablet' | 'any';
@@ -116,6 +148,7 @@ export interface LibertyConnectHostApi {
   }) => Promise<WalletLedgerEntry>;
   executeCommand: (cmd: string) => Promise<CommandReceipt>;
   updateServerConfig: (patch: Partial<ServerConfig>) => Promise<ServerConfig>;
+  stageAppPreview: (html: string) => Promise<{ url: string }>;
   publishCustomApp: (html: string) => Promise<PublishedCustomApp>;
   removeCustomApp: (appId: string) => Promise<{ ok: true }>;
   resetCalibration: () => Promise<HostSnapshotView['calibration']>;

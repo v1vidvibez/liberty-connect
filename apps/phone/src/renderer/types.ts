@@ -41,8 +41,8 @@ export const PHONE_APPS_META: Record<PhoneAppId, { id: PhoneAppId; title: string
   calendar: { id: 'calendar', title: 'Calendar', icon: 'calendar' },
   reminders: { id: 'reminders', title: 'Reminders', icon: 'reminders' },
   calculator: { id: 'calculator', title: 'Calculator', icon: 'calculator' },
-  wallet: { id: 'wallet', title: 'Wallet / RP', icon: 'wallet' },
-  store: { id: 'store', title: 'App Creator', icon: 'store' },
+  wallet: { id: 'wallet', title: 'Wallet', icon: 'wallet' },
+  store: { id: 'store', title: 'App Store', icon: 'store' },
   settings: { id: 'settings', title: 'Settings', icon: 'settings' },
   connection: { id: 'connection', title: 'Connection', icon: 'connection' },
   notifications: { id: 'notifications', title: 'Alerts', icon: 'notifications' },
@@ -176,6 +176,7 @@ export interface PhoneSnapshotView {
 }
 
 export interface PhoneBridgeApi {
+  windowAction: (action: 'minimize' | 'close') => Promise<void>;
   getSnapshot: () => Promise<PhoneSnapshotView>;
   completeOnboarding: (input: {
     theme: LcThemeMode;
@@ -263,6 +264,7 @@ export interface LibertyConnectPhoneBridge {
     sandbox: boolean;
     contextIsolation: boolean;
     nodeIntegration: boolean;
+    headless: boolean;
   }>;
   phone: PhoneBridgeApi;
 }

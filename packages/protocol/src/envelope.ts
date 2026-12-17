@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ErrorCode, ProtocolError } from './errors.js';
-import { ClientAssignableRoleSchema } from './roles.js';
+import { AgencyTypeSchema, ClientAssignableRoleSchema } from './roles.js';
 
 export const PROTOCOL_VERSION = 1 as const;
 export const MAX_CONTROL_FRAME_BYTES = 64 * 1024;
@@ -286,6 +286,24 @@ export const PublishedCustomAppSchema = z.object({
   publishedBy: z.string().min(1).max(64),
 });
 export type PublishedCustomApp = z.infer<typeof PublishedCustomAppSchema>;
+
+export const AccountStatusSchema = z.enum(['active', 'suspended']);
+export type AccountStatus = z.infer<typeof AccountStatusSchema>;
+
+export const ManagedAccountSchema = z.object({
+  uid: z.string().min(1).max(128),
+  username: z.string().trim().min(2).max(32),
+  callsign: z.string().trim().max(32).default(''),
+  badgeNumber: z.string().trim().max(24).default(''),
+  agency: AgencyTypeSchema.default('civilian'),
+  role: ClientAssignableRoleSchema.default('civilian'),
+  walletBalance: z.number().int().min(0).max(1_000_000_000).default(0),
+  status: AccountStatusSchema.default('active'),
+  notes: z.string().trim().max(500).default(''),
+  createdAt: z.number().int().positive(),
+  updatedAt: z.number().int().positive(),
+});
+export type ManagedAccount = z.infer<typeof ManagedAccountSchema>;
 
 export const ServerConfigSchema = z.object({
   serverName: z.string().trim().min(1).max(80),

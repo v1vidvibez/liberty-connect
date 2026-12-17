@@ -6,6 +6,70 @@ export type Role = z.infer<typeof RoleSchema>;
 export const ClientAssignableRoleSchema = z.enum(['police', 'fire_ems', 'civilian']);
 export type ClientAssignableRole = z.infer<typeof ClientAssignableRoleSchema>;
 
+export const AgencyTypeSchema = z.enum(['pd', 'sheriff', 'fire', 'ems', 'civilian']);
+export type AgencyType = z.infer<typeof AgencyTypeSchema>;
+
+/**
+ * Maps a specific department/agency to its underlying RBAC client role.
+ */
+export function agencyToRole(agency: AgencyType): ClientAssignableRole {
+  switch (agency) {
+    case 'pd':
+    case 'sheriff':
+      return 'police';
+    case 'fire':
+    case 'ems':
+      return 'fire_ems';
+    case 'civilian':
+      return 'civilian';
+  }
+}
+
+/**
+ * Infers the specific agency/department from an ER:LC team name, callsign, or username,
+ * falling back to the provided client role when no explicit keyword matches.
+ */
+export function inferAgencyFromTeamOrName(
+  teamOrName: string,
+  role?: ClientAssignableRole,
+): AgencyType {
+  const normalized = teamOrName.trim().toLowerCase();
+  if (normalized) {
+    if (
+      normalized.includes('sheriff') ||
+      normalized.includes('deputy') ||
+      /(?:^|[^a-z])(?:lcso|rcso)(?:$|[^a-z])/.test(normalized)
+    ) {
+      return 'sheriff';
+    }
+    if (
+      normalized.includes('paramedic') ||
+      normalized.includes('medic') ||
+      /(?:^|[^a-z])(?:ems|lcems)(?:$|[^a-z])/.test(normalized)
+    ) {
+      return 'ems';
+    }
+    if (
+      normalized.includes('fire') ||
+      normalized.includes('engine') ||
+      /(?:^|[^a-z])(?:fd|lcfd|rcfr)(?:$|[^a-z])/.test(normalized)
+    ) {
+      return 'fire';
+    }
+    if (
+      normalized.includes('police') ||
+      normalized.includes('officer') ||
+      /(?:^|[^a-z])(?:pd|lcpd)(?:$|[^a-z])/.test(normalized)
+    ) {
+      return 'pd';
+    }
+  }
+
+  if (role === 'police') return 'pd';
+  if (role === 'fire_ems') return 'fire';
+  return 'civilian';
+}
+
 export type Action =
   | 'phone.core'
   | 'messages.send'
