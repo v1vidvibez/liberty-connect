@@ -10,6 +10,7 @@ import {
   ProtocolError,
   RtdbPaths,
   ServerConfigSchema,
+  SoftwareUpdateReleaseSchema,
   agencyToRole,
   can,
   inferAgencyFromTeamOrName,
@@ -26,7 +27,9 @@ import {
   type PublishedCustomApp,
   type ServerConfig,
   type SharedCloudConfig,
+  type SoftwareUpdateRelease,
   type StateStore,
+  type Unsubscribe,
   type WalletLedgerEntry,
 } from '@liberty-connect/protocol';
 import { CalibrationRunner, type PublishedCalibrationState } from './calibrationRunner.js';
@@ -52,6 +55,7 @@ export interface HostAppSettings {
   serverConfig: ServerConfig;
   managedAccounts: ManagedAccount[];
   localCustomApps: PublishedCustomApp[];
+  publishedSoftwareUpdate: SoftwareUpdateRelease | null;
 }
 
 export interface CreateAccountInput {
@@ -99,6 +103,8 @@ export interface HostSnapshotView {
   calibration: PublishedCalibrationState;
   serverConfig: ServerConfig;
   customApps: PublishedCustomApp[];
+  globalSoftwareUpdate: SoftwareUpdateRelease | null;
+  publishedSoftwareUpdate: SoftwareUpdateRelease | null;
   lastError: string | null;
 }
 
@@ -152,6 +158,8 @@ export class HostController {
   private lastTelemetryHash = '';
   private lastTelemetryWriteAt = 0;
   private lastError: string | null = null;
+  private globalSoftwareUpdate: SoftwareUpdateRelease | null = null;
+  private globalUpdateUnsub: Unsubscribe | null = null;
 
   constructor(deps: HostControllerDeps) {
     this.vault = deps.vault;
@@ -182,6 +190,13 @@ export class HostController {
       localCustomApps: Array.isArray(deps.initialSettings?.localCustomApps)
         ? deps.initialSettings.localCustomApps
         : [],
+      publishedSoftwareUpdate: (() => {
+        if (!deps.initialSettings?.publishedSoftwareUpdate) return null;
+        const parsed = SoftwareUpdateReleaseSchema.safeParse(
+          deps.initialSettings.publishedSoftwareUpdate,
+        );
+        return parsed.success ? parsed.data : null;
+      })(),
     };
 
     this.erlcClient = new ErlcApiV2Client({
@@ -458,6 +473,27 @@ export class HostController {
     await this.store.set(this.hostActor, RtdbPaths.publicConfig(), this.settings.serverConfig);
     await this.calibration.publishState();
     await this.presence.publishLive(this.erlcClient.getTelemetry().lastSyncAt);
+    this.globalUpdateUnsub?.();
+    this.globalUpdateUnsub = this.store.subscribe(
+      this.hostActor,
+      RtdbPaths.globalSoftwareUpdate(),
+      (val) => {
+        const parsed = SoftwareUpdateReleaseSchema.safeParse(val);
+        this.globalSoftwareUpdate = parsed.success ? parsed.data : null;
+      },
+    );
+    try {
+      const existingGlobal = await this.store.get<unknown>(
+        this.hostActor,
+        RtdbPaths.globalSoftwareUpdate(),
+      );
+      const parsedGlobal = SoftwareUpdateReleaseSchema.safeParse(existingGlobal);
+      if (parsedGlobal.success) {
+        this.globalSoftwareUpdate = parsedGlobal.data;
+      }
+    } catch {
+      // Optional global feed
+    }
     this.bridgeStatus = 'live';
     this.lastError = null;
     return { uid };
@@ -607,6 +643,8 @@ export class HostController {
 
   async shutdown(): Promise<void> {
     this.stopPolling();
+    this.globalUpdateUnsub?.();
+    this.globalUpdateUnsub = null;
     if (this.firebaseConnected) {
       await this.presence.publishStandby(this.erlcClient.getTelemetry().lastSyncAt);
       this.bridgeStatus = 'standby';
@@ -810,6 +848,101 @@ export class HostController {
     return this.calibration.reset();
   }
 
+  receiveGlobalSoftwareUpdate(release: SoftwareUpdateRelease | null): void {
+    if (!release) {
+      this.globalSoftwareUpdate = null;
+      return;
+    }
+    this.globalSoftwareUpdate = SoftwareUpdateReleaseSchema.parse(release);
+  }
+
+  async approveAndPublishSoftwareUpdate(override?: {
+    releaseId?: string;
+    version?: string;
+    buildNumber?: string;
+    title?: string;
+    releaseNotes?: string;
+    sizeLabel?: string;
+    bundleUrl?: string | null;
+    bundleSha256?: string | null;
+    publishedBy?: string;
+  }): Promise<SoftwareUpdateRelease> {
+    if (!can(this.hostActor.role, 'host.manager', { isHostLocal: this.hostActor.isHost })) {
+      throw new ProtocolError(
+        ErrorCode.E_FORBIDDEN,
+        'Only Host-local owner may publish software updates.',
+      );
+    }
+    const base = override
+      ? {
+          releaseId:
+            override.releaseId ??
+            this.globalSoftwareUpdate?.releaseId ??
+            `ios-27-${this.now()}`,
+          version: override.version ?? this.globalSoftwareUpdate?.version ?? 'iOS 27.1',
+          buildNumber: override.buildNumber ?? this.globalSoftwareUpdate?.buildNumber ?? '27B100',
+          title: override.title ?? this.globalSoftwareUpdate?.title ?? 'Liberty Connect Phone Update',
+          releaseNotes:
+            override.releaseNotes ??
+            this.globalSoftwareUpdate?.releaseNotes ??
+            'Companion reliability, performance, and security improvements.',
+          sizeLabel: override.sizeLabel ?? this.globalSoftwareUpdate?.sizeLabel ?? '12.4 MB',
+          bundleUrl:
+            override.bundleUrl !== undefined
+              ? override.bundleUrl
+              : (this.globalSoftwareUpdate?.bundleUrl ?? null),
+          bundleSha256:
+            override.bundleSha256 !== undefined
+              ? override.bundleSha256
+              : (this.globalSoftwareUpdate?.bundleSha256 ?? null),
+          publishedBy:
+            override.publishedBy ?? this.globalSoftwareUpdate?.publishedBy ?? 'Liberty Connect',
+          publishedAt: this.globalSoftwareUpdate?.publishedAt ?? this.now(),
+        }
+      : this.globalSoftwareUpdate;
+
+    if (!base) {
+      throw new ProtocolError(
+        ErrorCode.E_NOT_FOUND,
+        'No incoming software update available to approve.',
+      );
+    }
+
+    const approved = SoftwareUpdateReleaseSchema.parse({
+      ...base,
+      approvedByHostAt: this.now(),
+    });
+    this.settings.publishedSoftwareUpdate = approved;
+    this.saveSettings();
+
+    try {
+      await this.store.set(this.hostActor, RtdbPaths.publicSoftwareUpdate(), approved);
+    } catch (err) {
+      if (!this.isStoreDisconnectedError(err)) {
+        throw err;
+      }
+    }
+    return approved;
+  }
+
+  async clearPublishedSoftwareUpdate(): Promise<void> {
+    if (!can(this.hostActor.role, 'host.manager', { isHostLocal: this.hostActor.isHost })) {
+      throw new ProtocolError(
+        ErrorCode.E_FORBIDDEN,
+        'Only Host-local owner may clear software updates.',
+      );
+    }
+    this.settings.publishedSoftwareUpdate = null;
+    this.saveSettings();
+    try {
+      await this.store.remove(this.hostActor, RtdbPaths.publicSoftwareUpdate());
+    } catch (err) {
+      if (!this.isStoreDisconnectedError(err)) {
+        throw err;
+      }
+    }
+  }
+
   async getSnapshot(): Promise<HostSnapshotView> {
     let pairedDevices: PairedDeviceRecord[] = [];
     let invites: InviteRecord[] = [];
@@ -829,6 +962,22 @@ export class HostController {
             RtdbPaths.customApp(id),
           );
           if (app) customAppsMap.set(app.appId, app);
+        }
+        const remoteGlobal = await this.store.get<unknown>(
+          this.hostActor,
+          RtdbPaths.globalSoftwareUpdate(),
+        );
+        const parsedGlobal = SoftwareUpdateReleaseSchema.safeParse(remoteGlobal);
+        if (parsedGlobal.success) {
+          this.globalSoftwareUpdate = parsedGlobal.data;
+        }
+        const remotePub = await this.store.get<unknown>(
+          this.hostActor,
+          RtdbPaths.publicSoftwareUpdate(),
+        );
+        const parsedPub = SoftwareUpdateReleaseSchema.safeParse(remotePub);
+        if (parsedPub.success) {
+          this.settings.publishedSoftwareUpdate = parsedPub.data;
         }
       } catch {
         // Store not yet connected
@@ -859,6 +1008,8 @@ export class HostController {
       calibration: this.calibration.getState(),
       serverConfig: this.settings.serverConfig,
       customApps,
+      globalSoftwareUpdate: this.globalSoftwareUpdate,
+      publishedSoftwareUpdate: this.settings.publishedSoftwareUpdate,
       lastError: this.lastError,
     };
   }

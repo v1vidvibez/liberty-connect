@@ -320,3 +320,27 @@ export const ServerConfigSchema = z.object({
   telemetryPollIntervalMs: z.number().int().min(2000).max(60_000).default(2500),
 });
 export type ServerConfig = z.infer<typeof ServerConfigSchema>;
+
+export const SoftwareUpdateReleaseSchema = z.object({
+  releaseId: z.string().trim().min(1).max(64),
+  version: z.string().trim().min(1).max(32),
+  buildNumber: z.string().trim().min(1).max(32),
+  title: z.string().trim().min(1).max(80),
+  releaseNotes: z.string().trim().max(2000).default(''),
+  sizeLabel: z.string().trim().min(1).max(32).default('12.4 MB'),
+  bundleUrl: z
+    .string()
+    .url()
+    .refine((u) => u.startsWith('https://'), 'bundleUrl must use HTTPS.')
+    .nullable()
+    .optional(),
+  bundleSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/i, 'bundleSha256 must be a 64-char hex digest.')
+    .nullable()
+    .optional(),
+  publishedBy: z.string().trim().min(1).max(64).default('Liberty Connect'),
+  publishedAt: z.number().int().positive(),
+  approvedByHostAt: z.number().int().positive().nullable().optional(),
+});
+export type SoftwareUpdateRelease = z.infer<typeof SoftwareUpdateReleaseSchema>;

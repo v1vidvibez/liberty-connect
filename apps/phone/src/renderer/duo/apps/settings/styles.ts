@@ -225,5 +225,69 @@ export const styles = stylex.create({
     paddingBottom: space.md,
     paddingLeft: space.lg,
     backgroundColor: app.surface
+  },
+  updateBadge: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 20,
+    height: 20,
+    paddingLeft: 6,
+    paddingRight: 6,
+    borderRadius: radius.circle,
+    backgroundColor: colors.red,
+    color: colors.white,
+    fontSize: 12,
+    fontWeight: weight.semibold,
+    lineHeight: 1
+  },
+  updateCard: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: space.sm,
+    paddingTop: space.lg,
+    paddingRight: space.lg,
+    paddingBottom: space.lg,
+    paddingLeft: space.lg,
+    backgroundColor: app.surface
+  },
+  updateHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: space.md
+  },
+  updateMeta: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 2
+  },
+  updateSub: {
+    color: app.label2
+  },
+  updateProgressTrack: {
+    height: 6,
+    borderRadius: radius.xs,
+    backgroundColor: app.fill,
+    overflow: 'hidden',
+    marginTop: space.xs
+  },
+  updateProgressFill: (pct: number) => ({
+    height: '100%',
+    width: `${pct}%`,
+    backgroundColor: colors.blue,
+    transitionProperty: 'width',
+    transitionDuration: '0.25s'
+  }),
+  updateStatusCenter: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    textAlign: 'center',
+    gap: space.xs,
+    paddingTop: space.xl,
+    paddingRight: space.lg,
+    paddingBottom: space.xl,
+    paddingLeft: space.lg,
+    backgroundColor: app.surface
   }
 })

@@ -22,13 +22,18 @@ const resolvedUserData = customUserData
   : path.join(app.getPath('appData'), 'LibertyConnect', PROFILE_DIR);
 app.setPath('userData', resolvedUserData);
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
+if (!process.env.ELECTRON_RENDERER_URL) {
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+  }
 }
 
 const CSP_POLICY =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+const DEV_CSP_POLICY =
+  "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob: ws://localhost:* http://localhost:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 let mainWindow: BrowserWindow | null = null;
 let tabletController: TabletController | null = null;
@@ -282,10 +287,11 @@ void app.whenReady().then(async () => {
   });
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const policy = process.env.ELECTRON_RENDERER_URL ? DEV_CSP_POLICY : CSP_POLICY;
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [CSP_POLICY],
+        'Content-Security-Policy': [policy],
       },
     });
   });

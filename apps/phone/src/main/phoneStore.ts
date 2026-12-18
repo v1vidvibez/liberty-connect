@@ -19,6 +19,7 @@ import {
   type PlayerTelemetryDto,
   type PublishedCustomApp,
   type SharedCloudConfig,
+  type SoftwareUpdateRelease,
   type StateStore,
   type WalletLedgerEntry,
 } from '@liberty-connect/protocol';
@@ -92,6 +93,20 @@ export interface PhoneIncidentRecord extends EmergencyIncident {
   messages: Incident911Message[];
 }
 
+export interface PersistedSoftwareUpdateState {
+  installedVersion: string;
+  installedBuild: string;
+  installedReleaseId: string;
+  activeOtaDir: string | null;
+  lastCheckedAt: number | null;
+  history: Array<{
+    releaseId: string;
+    version: string;
+    buildNumber: string;
+    installedAt: number;
+  }>;
+}
+
 export interface PersistedPhoneState {
   onboardingCompleted: boolean;
   username: string;
@@ -111,10 +126,12 @@ export interface PersistedPhoneState {
   incidents911: PhoneIncidentRecord[];
   walletLedger: WalletLedgerEntry[];
   pendingRelayIds: string[];
+  softwareUpdate: PersistedSoftwareUpdateState;
 }
 
 export interface PhoneStateSnapshot extends PersistedPhoneState {
   hasPin: boolean;
+  pinLength: number | null;
   unlocked: boolean;
   vaultStatus: PhoneVaultStatus;
   firebaseConnected: boolean;
@@ -129,6 +146,10 @@ export interface PhoneStateSnapshot extends PersistedPhoneState {
   serverCustomApps: PublishedCustomApp[];
   walletBalance: number;
   captureConsentGranted: boolean;
+  softwareUpdate: PersistedSoftwareUpdateState & {
+    updateAvailable: boolean;
+    availableUpdate: SoftwareUpdateRelease | null;
+  };
 }
 
 const DEFAULT_APP_ORDER = [
@@ -190,6 +211,14 @@ const DEFAULT_STATE: PersistedPhoneState = {
   incidents911: [],
   walletLedger: [],
   pendingRelayIds: [],
+  softwareUpdate: {
+    installedVersion: 'iOS 27',
+    installedBuild: '27A100',
+    installedReleaseId: '27.0.0',
+    activeOtaDir: null,
+    lastCheckedAt: null,
+    history: [],
+  },
 };
 
 export class PhoneController {
@@ -223,6 +252,7 @@ export class PhoneController {
   };
   private livePlayers: PlayerTelemetryDto[] = [];
   private serverCustomApps: PublishedCustomApp[] = [];
+  private availableUpdate: SoftwareUpdateRelease | null = null;
 
   constructor(options: {
     userDataDir: string;
@@ -276,6 +306,13 @@ export class PhoneController {
           ...DEFAULT_STATE.homeLayout,
           ...(parsed.homeLayout ?? {}),
         },
+        softwareUpdate: {
+          ...DEFAULT_STATE.softwareUpdate,
+          ...(parsed.softwareUpdate ?? {}),
+          history: Array.isArray(parsed.softwareUpdate?.history)
+            ? parsed.softwareUpdate.history
+            : [],
+        },
       };
     } catch {
       return structuredClone(DEFAULT_STATE);
@@ -298,9 +335,11 @@ export class PhoneController {
   }
 
   getSnapshot(): PhoneStateSnapshot {
+    const pinRec = this.pinStore.read();
     return {
       ...structuredClone(this.state),
-      hasPin: this.pinStore.hasPin(),
+      hasPin: pinRec !== null,
+      pinLength: pinRec ? (pinRec.length ?? 4) : null,
       unlocked: this.unlocked,
       vaultStatus: this.vault.getStatus(),
       firebaseConnected: this.firebaseConnected,
@@ -311,6 +350,14 @@ export class PhoneController {
       serverCustomApps: [...this.serverCustomApps],
       walletBalance: this.computeWalletBalance(),
       captureConsentGranted: this.captureConsentGranted,
+      softwareUpdate: {
+        ...structuredClone(this.state.softwareUpdate),
+        updateAvailable: Boolean(
+          this.availableUpdate &&
+            this.availableUpdate.releaseId !== this.state.softwareUpdate.installedReleaseId,
+        ),
+        availableUpdate: this.availableUpdate ? structuredClone(this.availableUpdate) : null,
+      },
     };
   }
 
@@ -456,6 +503,7 @@ export class PhoneController {
     hostStatus?: HostBridgeStatus;
     livePlayers?: PlayerTelemetryDto[];
     serverCustomApps?: PublishedCustomApp[];
+    availableUpdate?: SoftwareUpdateRelease | null;
     calibration?: { verified?: boolean; anchorCount?: number; lastReason?: string | null };
   }): void {
     if (patch.hostStatus) {
@@ -467,9 +515,45 @@ export class PhoneController {
     if (patch.serverCustomApps) {
       this.serverCustomApps = [...patch.serverCustomApps];
     }
+    if (patch.availableUpdate !== undefined) {
+      this.availableUpdate = patch.availableUpdate ? structuredClone(patch.availableUpdate) : null;
+    }
     if (patch.calibration) {
       this.setCalibrationNotice(patch.calibration);
     }
+  }
+
+  getActiveOtaDir(): string | null {
+    return this.state.softwareUpdate.activeOtaDir;
+  }
+
+  markUpdateChecked(): void {
+    this.state.softwareUpdate.lastCheckedAt = this.now();
+    this.persist();
+  }
+
+  completeSoftwareUpdateInstall(
+    release: SoftwareUpdateRelease,
+    otaDir: string | null = null,
+  ): void {
+    const installedAt = this.now();
+    this.state.softwareUpdate = {
+      installedVersion: release.version,
+      installedBuild: release.buildNumber,
+      installedReleaseId: release.releaseId,
+      activeOtaDir: otaDir ?? this.state.softwareUpdate.activeOtaDir,
+      lastCheckedAt: installedAt,
+      history: [
+        {
+          releaseId: release.releaseId,
+          version: release.version,
+          buildNumber: release.buildNumber,
+          installedAt,
+        },
+        ...this.state.softwareUpdate.history.filter((h) => h.releaseId !== release.releaseId),
+      ].slice(0, 12),
+    };
+    this.persist();
   }
 
   // Contacts, Notes, Calendar, Reminders

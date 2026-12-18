@@ -16,8 +16,10 @@
     "test:e2e": "playwright test tests/e2e/smoke-electron.spec.ts tests/e2e/host-smoke.spec.ts tests/e2e/phone-smoke.spec.ts tests/e2e/tablet-smoke.spec.ts",
     "build:apps": "npm run build -w @liberty-connect/host && npm run build -w @liberty-connect/phone && npm run build -w @liberty-connect/tablet",
     "package:all": "node scripts/package-all.mjs",
+    "publish:update": "node scripts/publish-update.mjs",
     "audit:packaging": "node tests/packaging/audit-packaging.mjs",
     "test:packaged": "playwright test tests/e2e/packaged-boot.spec.ts",
+    "dev:ui": "node scripts/dev-launcher.mjs",
     "verify:phase1": "npm run typecheck && npm run lint && npm run test:unit && npm run build:apps && npm run test:smoke"
   },
   "devDependencies": {

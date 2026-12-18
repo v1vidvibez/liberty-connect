@@ -19,6 +19,7 @@ export interface PinHashRecord {
   saltHex: string;
   hashHex: string;
   createdAt: number;
+  length?: number | undefined;
 }
 
 export interface PhonePairingCredentials {
@@ -54,6 +55,7 @@ export function hashPin(pin: string, now: number = Date.now()): PinHashRecord {
     saltHex: salt.toString('hex'),
     hashHex: derived.toString('hex'),
     createdAt: now,
+    length: pin.length,
   };
 }
 

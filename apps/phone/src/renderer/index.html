@@ -9,9 +9,53 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Liberty Connect Phone</title>
     <link rel="preload" as="fetch" href="/model/iPhone_Duo_Render.usdc" crossorigin="anonymous" />
+    <style>
+      #lc-boot-loader {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      #lc-boot-pill {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 18px;
+        border-radius: 999px;
+        background: rgba(20, 22, 28, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #f3f4f6;
+        font-size: 13px;
+        font-weight: 500;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      }
+      #lc-boot-spin {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        border-top-color: #ffffff;
+        animation: lc-spin 0.8s linear infinite;
+      }
+      @keyframes lc-spin {
+        to { transform: rotate(360deg); }
+      }
+      body[data-ready] #lc-boot-loader {
+        display: none;
+      }
+    </style>
   </head>
   <body>
     <span id="status" data-app-ready="" hidden></span>
+    <div id="lc-boot-loader">
+      <div id="lc-boot-pill">
+        <span id="lc-boot-spin"></span>
+        <span>Loading Phone…</span>
+      </div>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

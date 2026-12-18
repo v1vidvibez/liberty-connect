@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, protocol, safeStorage, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, session } from 'electron';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +12,7 @@ import {
   PROTOCOL_VERSION,
   ServerConfigSchema,
   SharedCloudConfigSchema,
+  SoftwareUpdateReleaseSchema,
   parseAndValidateLcAppHtml,
 } from '@liberty-connect/protocol';
 import cloudConfigRaw from '../../../../assets/cloud-config.json';
@@ -30,9 +31,11 @@ const resolvedUserData = customUserData
   : path.join(app.getPath('appData'), 'LibertyConnect', PROFILE_DIR);
 app.setPath('userData', resolvedUserData);
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
+if (!process.env.ELECTRON_RENDERER_URL) {
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+  }
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -47,6 +50,9 @@ protocol.registerSchemesAsPrivileged([
 
 const CSP_POLICY =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src 'self' lcapp:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+const DEV_CSP_POLICY =
+  "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' lcapp:; connect-src 'self' data: blob: ws://localhost:* http://localhost:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 let mainWindow: BrowserWindow | null = null;
 let controller: HostController | null = null;
@@ -315,6 +321,57 @@ function registerHostIpc(host: HostController): void {
   });
 
   ipcMain.handle('lc:host:resetCalibration', async () => host.resetCalibration());
+
+  ipcMain.handle('lc:host:approveSoftwareUpdate', async (_event, rawOverride: unknown) => {
+    const parsed = z
+      .object({
+        releaseId: z.string().trim().min(1).max(64).optional(),
+        version: z.string().trim().min(1).max(32).optional(),
+        buildNumber: z.string().trim().min(1).max(32).optional(),
+        title: z.string().trim().min(1).max(80).optional(),
+        releaseNotes: z.string().trim().max(2000).optional(),
+        sizeLabel: z.string().trim().min(1).max(32).optional(),
+        bundleUrl: z.string().url().nullable().optional(),
+        bundleSha256: z.string().regex(/^[0-9a-f]{64}$/i).nullable().optional(),
+        publishedBy: z.string().trim().min(1).max(64).optional(),
+      })
+      .optional()
+      .parse(rawOverride);
+    if (!parsed) {
+      return host.approveAndPublishSoftwareUpdate();
+    }
+    const clean: Parameters<HostController['approveAndPublishSoftwareUpdate']>[0] = {};
+    if (parsed.releaseId !== undefined) clean.releaseId = parsed.releaseId;
+    if (parsed.version !== undefined) clean.version = parsed.version;
+    if (parsed.buildNumber !== undefined) clean.buildNumber = parsed.buildNumber;
+    if (parsed.title !== undefined) clean.title = parsed.title;
+    if (parsed.releaseNotes !== undefined) clean.releaseNotes = parsed.releaseNotes;
+    if (parsed.sizeLabel !== undefined) clean.sizeLabel = parsed.sizeLabel;
+    if (parsed.bundleUrl !== undefined) clean.bundleUrl = parsed.bundleUrl;
+    if (parsed.bundleSha256 !== undefined) clean.bundleSha256 = parsed.bundleSha256;
+    if (parsed.publishedBy !== undefined) clean.publishedBy = parsed.publishedBy;
+    return host.approveAndPublishSoftwareUpdate(clean);
+  });
+
+  ipcMain.handle('lc:host:importUpdateManifest', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Import Software Update Manifest',
+      filters: [{ name: 'Update Manifest JSON', extensions: ['json'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || res.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    const raw = JSON.parse(fs.readFileSync(res.filePaths[0]!, 'utf8')) as unknown;
+    const release = SoftwareUpdateReleaseSchema.parse(raw);
+    host.receiveGlobalSoftwareUpdate(release);
+    return { canceled: false, release };
+  });
+
+  ipcMain.handle('lc:host:clearSoftwareUpdate', async () => {
+    await host.clearPublishedSoftwareUpdate();
+    return { ok: true };
+  });
 }
 
 app.on('second-instance', () => {
@@ -351,7 +408,12 @@ void app.whenReady().then(() => {
   });
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    const policy = details.url.startsWith('lcapp:') ? LCAPP_CSP : CSP_POLICY;
+    const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
+    const policy = details.url.startsWith('lcapp:')
+      ? LCAPP_CSP
+      : isDev
+        ? DEV_CSP_POLICY
+        : CSP_POLICY;
     callback({
       responseHeaders: {
         ...details.responseHeaders,

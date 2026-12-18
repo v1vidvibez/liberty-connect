@@ -6,9 +6,11 @@
 // elements, transformed, so what you see in a card is the app, live.
 
 import { ICONS } from '@duo/uikit/icons/index.ts'
+import { Sym } from '@duo/uikit/sym.tsx'
 import {
   colors,
   easing,
+  glass,
   leading,
   radius,
   shadow,
@@ -198,6 +200,32 @@ export function Switcher({ ctl, onClose }: { ctl: Scenes; onClose: () => void })
       onClose()
     }
   }
+  const closeAll = () => {
+    done.current = true
+    for (const e of cards) {
+      const el = ctl.els.current.get(e.id)
+      const from = el?.style.transform || 'none'
+      ctl.close(
+        e.id,
+        el
+          ? [
+              el.animate(
+                [
+                  { transform: from, opacity: el.style.opacity || 1 },
+                  { transform: `translateY(${-H}px) ${from}`, opacity: 0 }
+                ],
+                {
+                  duration: 220,
+                  easing: 'ease-in',
+                  fill: 'both'
+                }
+              )
+            ]
+          : []
+      )
+    }
+    onClose()
+  }
 
   const down = (ev: ReactPointerEvent<HTMLDivElement>) => {
     const d = ctl.disp.current
@@ -249,7 +277,7 @@ export function Switcher({ ctl, onClose }: { ctl: Scenes; onClose: () => void })
 
   return (
     <div data-switcher {...stylex.props(styles.layer)} onPointerDown={down} onWheel={wheel}>
-      {cards.map((e) => (
+      {cards.map((e, idx) => (
         <div
           key={e.id}
           ref={(el) => {
@@ -259,9 +287,37 @@ export function Switcher({ ctl, onClose }: { ctl: Scenes; onClose: () => void })
           {...stylex.props(styles.label)}
         >
           <img src={e.a.icon ?? ICONS[e.a.name] ?? ''} alt="" {...stylex.props(styles.icon)} />
-          {e.a.name}
+          <span>{e.a.name}</span>
+          <button
+            type="button"
+            data-testid={`switcher-close-${e.a.name}`}
+            aria-label={`Close ${e.a.name}`}
+            title={`Close ${e.a.name}`}
+            {...stylex.props(styles.closeBtn)}
+            onPointerDown={(ev) => ev.stopPropagation()}
+            onClick={(ev) => {
+              ev.stopPropagation()
+              quit(idx)
+            }}
+          >
+            <Sym name="close" size={10} />
+          </button>
         </div>
       ))}
+      {cards.length > 0 && (
+        <button
+          type="button"
+          data-testid="switcher-close-all"
+          {...stylex.props(styles.closeAllBtn)}
+          onPointerDown={(ev) => ev.stopPropagation()}
+          onClick={(ev) => {
+            ev.stopPropagation()
+            closeAll()
+          }}
+        >
+          Close All
+        </button>
+      )}
     </div>
   )
 }
@@ -302,5 +358,53 @@ const styles = stylex.create({
     transitionDuration: '.16s',
     transitionTimingFunction: easing.out
   },
-  icon: { width: 22, height: 22, borderRadius: radius.sm }
+  icon: { width: 22, height: 22, borderRadius: radius.sm },
+  closeBtn: {
+    pointerEvents: 'auto',
+    marginLeft: 6,
+    width: 22,
+    height: 22,
+    borderWidth: 0,
+    borderRadius: radius.circle,
+    display: 'grid',
+    placeItems: 'center',
+    cursor: 'pointer',
+    color: colors.white,
+    backgroundColor: {
+      default: 'rgba(255, 255, 255, 0.22)',
+      ':hover': 'rgba(239, 68, 68, 0.9)',
+      ':active': 'rgba(220, 38, 38, 1)'
+    },
+    backdropFilter: glass.blur,
+    WebkitBackdropFilter: glass.blur,
+    transitionProperty: 'background-color, transform',
+    transitionDuration: '.15s',
+    transform: { default: null, ':active': 'scale(0.9)' }
+  },
+  closeAllBtn: {
+    position: 'absolute',
+    bottom: 34,
+    left: '50%',
+    transform: { default: 'translateX(-50%)', ':active': 'translateX(-50%) scale(0.95)' },
+    pointerEvents: 'auto',
+    borderWidth: 0,
+    borderRadius: radius.pill,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingLeft: 14,
+    paddingRight: 14,
+    cursor: 'pointer',
+    color: colors.white,
+    fontSize: typeScale.caption1,
+    fontWeight: weight.semibold,
+    backgroundColor: {
+      default: 'rgba(28, 30, 38, 0.72)',
+      ':hover': 'rgba(46, 50, 64, 0.9)'
+    },
+    backdropFilter: glass.blur,
+    WebkitBackdropFilter: glass.blur,
+    boxShadow: shadow.rim,
+    transitionProperty: 'background-color, transform',
+    transitionDuration: '.15s'
+  }
 })

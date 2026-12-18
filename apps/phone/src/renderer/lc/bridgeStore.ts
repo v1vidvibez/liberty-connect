@@ -11,6 +11,7 @@ export const EMPTY_SNAPSHOT: PhoneSnapshotView = {
   username: 'LocalPlayer',
   role: 'civilian',
   hasPin: false,
+  pinLength: null,
   unlocked: true,
   preferences: {
     theme: 'dark',
@@ -66,6 +67,16 @@ export const EMPTY_SNAPSHOT: PhoneSnapshotView = {
   media: [],
   serverCustomApps: [],
   captureConsentGranted: false,
+  softwareUpdate: {
+    installedVersion: 'iOS 27',
+    installedBuild: '27A100',
+    installedReleaseId: '27.0.0',
+    activeOtaDir: null,
+    lastCheckedAt: null,
+    updateAvailable: false,
+    availableUpdate: null,
+    history: [],
+  },
 };
 
 let currentSnapshot: PhoneSnapshotView = EMPTY_SNAPSHOT;

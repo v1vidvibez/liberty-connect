@@ -162,6 +162,7 @@ const localStyles = stylex.create({
   },
   body: {
     flexGrow: 1,
+    minHeight: 0,
     overflowY: 'auto',
     display: 'flex',
     flexDirection: 'column',

@@ -39,7 +39,7 @@ export const styles = stylex.create({
     borderRightStyle: 'solid',
     borderRightColor: app.separator
   },
-  main: { flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column' },
+  main: { flexGrow: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' },
   paneEmpty: { flexGrow: 1 },
 
   // ---------- inbox ----------

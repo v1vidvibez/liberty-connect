@@ -41,6 +41,13 @@ const WIFI = (
 )
 const CHARGE = <rect x="12" y="18.5" width="20" height="9" rx="4.5" fill="currentColor" stroke="none" />
 
+const BadgeLock = () => (
+  <svg viewBox="0 0 14 17" width={11} height={13} fill="currentColor" aria-hidden="true">
+    <path d="M3.2 7V5.2a3.8 3.8 0 0 1 7.6 0V7H9.3V5.2a2.3 2.3 0 0 0-4.6 0V7z" />
+    <rect y="6.6" width="14" height="10.4" rx="2.6" />
+  </svg>
+)
+
 const Time = () => <span>{clock(useNow())}</span>
 
 /**
@@ -60,19 +67,35 @@ export const StatusBar = ({
   light,
   covered,
   cc,
+  passcode = false,
   open
 }: {
   wide: boolean
   light: boolean
   covered: boolean
   cc: boolean
+  passcode?: boolean
   open?: (name: string, arg?: string) => void
 }) => {
   const t = useToggles()
+  if (passcode && wide && !cc) {
+    return (
+      <div {...stylex.props(styles.passBadge)}>
+        <BadgeLock />
+      </div>
+    )
+  }
   return (
     <div {...stylex.props(styles.status, !wide && styles.statusNarrow, light && styles.statusLight)}>
       {/* No punch-hole on the inner display: the Duo's inner camera is under-display. */}
-      {!wide && <div {...stylex.props(styles.hole, covered && shared.hide)} />}
+      {!wide &&
+        (passcode && !cc ? (
+          <div {...stylex.props(styles.holePill, covered && shared.hide)}>
+            <BadgeLock />
+          </div>
+        ) : (
+          <div {...stylex.props(styles.hole, covered && shared.hide)} />
+        ))}
       {cc ? (
         <>
           <Ring inner={CHARGE} dots={false} />
@@ -138,6 +161,32 @@ const styles = stylex.create({
   statusNarrow: { right: 16 },
   statusLight: { color: colors.black },
   hole: { width: 23, height: 23, borderRadius: radius.circle, backgroundColor: colors.black, marginBottom: 2 },
+  holePill: {
+    width: 28,
+    height: 50,
+    borderRadius: radius.pill,
+    backgroundColor: colors.black,
+    color: colors.white,
+    display: 'flex',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingBottom: 7,
+    marginBottom: 4
+  },
+  passBadge: {
+    position: 'absolute',
+    top: 22,
+    right: 22,
+    width: 30,
+    height: 30,
+    borderRadius: radius.circle,
+    backgroundColor: colors.black,
+    color: colors.white,
+    display: 'grid',
+    placeItems: 'center',
+    zIndex: 6,
+    pointerEvents: 'none'
+  },
   read: { fontSize: typeScale.caption1, marginTop: -4 },
   // The shortcuts take a tap without changing the stack's shape: the stack is
   // dead to the pointer, and only these two opt back in.

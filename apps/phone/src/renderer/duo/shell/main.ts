@@ -1,3 +1,5 @@
+import { getActivePhoneApi } from '../../lc/bridgeStore.ts'
+import { attachWindowDrag } from '../../lc/windowDrag.ts'
 import { loadIcons, loadImage, WALL_KEY } from '@duo/uikit/icons/index.ts'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -136,23 +138,18 @@ const controls = new OrbitControls(camera, renderer.domElement)
 // page behind it could not be scrolled at all. Hand vertical drags back: turning
 // the phone is a horizontal gesture anyway, and taps still reach the icons.
 renderer.domElement.style.touchAction = 'pan-y'
+controls.enabled = false
 controls.enableDamping = true
+controls.enableRotate = false
 controls.enablePan = false
+controls.enableZoom = false
 controls.minDistance = 21
 controls.maxDistance = 65
 controls.target.set(0, 0, HINGE_Z)
 controls.update()
-// Back where the finger left the camera: no orbit crosses the pose bridge, so
-// the saved orbit always applies, embedded or not.
-{
-  const { az, pol, dist } = view()
-  if (az !== undefined || pol !== undefined || dist !== undefined) {
-    const p = Math.min(Math.PI - 0.01, Math.max(0.01, pol ?? Math.PI / 2))
-    const d = Math.min(controls.maxDistance, Math.max(controls.minDistance, dist ?? EYE.z))
-    camera.position.setFromSphericalCoords(d, p, az ?? 0).add(controls.target)
-    controls.update()
-  }
-}
+
+// Dragging on the phone edges/bezel moves the Electron window instead of rotating the 3D phone.
+attachWindowDrag(renderer.domElement)
 
 // `phone` turns with the Flip button; `body` inside it gives a little under a
 // finger on a button (packages/shell/buttons.ts) and carries every mesh and panel.
@@ -408,58 +405,34 @@ const flatten = flatPanels(css, [
   { o: outerLive, w: px(7.73936), h: px(11.2513) }
 ])
 
-// The bands around the phone, in pixels: it hangs centred in what they leave.
-// Everything outside it is transparent desktop the window blocks for nothing, so
-// the band below is the pill (50 px tall, 20 px up, packages/shell/hud.tsx) plus
-// PAD of slack, and the other three are PAD alone. Change one here and in hud.tsx.
-const PAD = 16
-// `?hud=0` draws no widgets, so an embedding page gets the phone centred in the frame.
-const NO_HUD = new URLSearchParams(location.search).get('hud') === '0'
-const HUD_BAND = NO_HUD ? PAD : 70 + PAD
-const RIGHT_BAND = PAD
-const TOP_BAND = PAD
+// Tight margins around the phone so the Electron window hugs the device while
+// leaving room on the right edge exclusively for the outside fold button.
+const PAD = 10
 const LEFT_BAND = PAD
-/** Pixels per centimetre face on: the size Apple's reference renders it, and the floor for a roomier frame. */
-const SCALE = 37
-/**
- * The silhouette a whole fold paints, in cm (docs/debug.md §2). A frame with
- * room to spare draws the phone larger than the reference, but never larger
- * than this leaves room for, so folding never resizes it. Turning still can:
- * edge-on the phone is taller than any fold makes it, and it gives way.
- */
-const SWEEP = { w: 17, h: 14.9 }
+const TOP_BAND = PAD
+const BOTTOM_BAND = PAD
+const RIGHT_BAND = 56
 
 const corner = new THREE.Vector3()
 const eye = new THREE.Vector3()
 const right = new THREE.Vector3()
 const above = new THREE.Vector3()
 const behind = new THREE.Vector3()
+const phoneBox = { left: 0, right: 0, top: 0, bottom: 0 }
 
 /**
- * Fit the phone into the box the bands leave: the reference size in the native
- * window, larger in a frame with room for the whole `SWEEP`, smaller when the
- * pose needs it. Turned edge-on its near half is perspective-magnified — 19.8 cm tall
- * against 11.9 flat, measured, docs/debug.md §2 — so a frame cut to the front
- * view crops as soon as the view turns, and one cut to the worst view wants a
- * bigger window than the one we set out to shrink. The phone gives way instead:
- * it shrinks as it turns and never leaves the window.
- *
- * Off the reference eye rather than the camera's own, so the wheel still zooms
- * (and zoomed in past about 36 cm still crops) and only turning shrinks it.
+ * Fit the phone tightly into the window bounds for both unfolded and folded
+ * states while preserving the orbit/zoom eye framing.
  */
 function frame() {
   const { innerWidth: w, innerHeight: h } = window
-  const boxW = w - LEFT_BAND - RIGHT_BAND
-  const boxH = h - TOP_BAND - HUD_BAND
+  const boxW = Math.max(120, w - LEFT_BAND - RIGHT_BAND)
+  const boxH = Math.max(120, h - TOP_BAND - BOTTOM_BAND)
   scene.updateMatrixWorld()
   eye.copy(camera.position).sub(controls.target).setLength(EYE.z).add(controls.target)
   right.setFromMatrixColumn(camera.matrixWorld, 0)
   above.setFromMatrixColumn(camera.matrixWorld, 1)
   behind.setFromMatrixColumn(camera.matrixWorld, 2)
-  let tanX = 0
-  let tanY = 0
-  // Signed extents too: with no HUD the image is centred on the phone itself,
-  // so a closed or half-open phone does not hang off one side of the hinge.
   let minX = Infinity
   let maxX = -Infinity
   let minY = Infinity
@@ -479,27 +452,31 @@ function frame() {
         const depth = Math.max(-corner.dot(behind), 1)
         const sx = corner.dot(right) / depth
         const sy = corner.dot(above) / depth
-        tanX = Math.max(tanX, Math.abs(sx))
-        tanY = Math.max(tanY, Math.abs(sy))
         minX = Math.min(minX, sx)
         maxX = Math.max(maxX, sx)
         minY = Math.min(minY, sy)
         maxY = Math.max(maxY, sy)
       }
-  const cap = Math.max(SCALE, Math.min(boxW / SWEEP.w, boxH / SWEEP.h))
-  const pixelsPerUnit = Math.max(8, Math.min(boxW / (2 * EYE.z * tanX), boxH / (2 * EYE.z * tanY), cap))
+  const spanX = Math.max(0.01, maxX - minX)
+  const spanY = Math.max(0.01, maxY - minY)
+  const refBoxW = w <= 760 ? 630 : boxW
+  const steadyPpu = Math.min(refBoxW / 16.65, boxH / 12.6)
+  const fitPpu = Math.min(boxW / (EYE.z * spanX), boxH / (EYE.z * spanY))
+  const pixelsPerUnit = Math.max(8, Math.min(steadyPpu, fitPpu))
   camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(h / pixelsPerUnit / 2 / EYE.z))
-  // The camera aims at the phone and so draws it in the middle of the window;
-  // the bands want it in the middle of what they leave. Slide the image, not the
-  // phone: off the orbit pivot the phone would swing as the view turns and leave
-  // the window from behind. An off-centre frustum is a pure pixel translation,
-  // and CSS3DRenderer applies the same one to the live panels from `camera.view`.
-  let dx = LEFT_BAND + boxW / 2 - w / 2
-  let dy = TOP_BAND + boxH / 2 - h / 2
-  if (NO_HUD) {
-    dx -= ((minX + maxX) / 2) * EYE.z * pixelsPerUnit
-    dy += ((minY + maxY) / 2) * EYE.z * pixelsPerUnit
+  let dx: number
+  if (w <= 760) {
+    const rightAnchoredDx = w - RIGHT_BAND - w / 2 - maxX * EYE.z * pixelsPerUnit
+    const minAllowedDx = LEFT_BAND - w / 2 - minX * EYE.z * pixelsPerUnit
+    dx = Math.max(minAllowedDx, rightAnchoredDx)
+  } else {
+    dx = LEFT_BAND + boxW / 2 - w / 2 - ((minX + maxX) / 2) * EYE.z * pixelsPerUnit
   }
+  const dy = TOP_BAND + boxH / 2 - h / 2 + ((minY + maxY) / 2) * EYE.z * pixelsPerUnit
+  phoneBox.left = w / 2 + dx + minX * EYE.z * pixelsPerUnit - 6
+  phoneBox.right = w / 2 + dx + maxX * EYE.z * pixelsPerUnit + 6
+  phoneBox.top = h / 2 + dy - maxY * EYE.z * pixelsPerUnit - 6
+  phoneBox.bottom = h / 2 + dy - minY * EYE.z * pixelsPerUnit + 6
   camera.setViewOffset(w, h, -dx, -dy, w, h)
   camera.updateProjectionMatrix()
 }
@@ -510,6 +487,11 @@ function resize() {
   css.setSize(w, h)
   camera.aspect = w / h
   frame()
+  if (shown) {
+    renderer.render(scene, camera)
+    css.render(scene, camera)
+    flatten(camera)
+  }
 }
 addEventListener('resize', resize)
 resize()
@@ -519,33 +501,100 @@ resize()
 const q = new URLSearchParams(location.search)
 /** Reset pressed: the camera eases back to EYE until a drag takes over. */
 let homing: Homing = free
-const hud = mountHud(
-  {
-    angle: (v) => {
-      setAngle(v)
-      saveView({ deg: targetAngle })
-    },
-    toggle: () => {
-      setAngle(targetAngle > 90 ? 0 : 180)
-      saveView({ deg: targetAngle })
-    },
-    flip: () => {
-      targetYaw += Math.PI
-      hud.yaw(targetYaw)
-      saveView({ yaw: targetYaw })
-    },
-    home: goHome,
-    reset: () => {
-      // Back to the front view: yaw unwinds the short way, the camera eases home.
-      targetYaw = 0
-      hud.yaw(0)
-      homing = nextHoming(homing, 'reset')
-      saveView({ yaw: 0, az: 0, pol: Math.PI / 2, dist: EYE.z })
-    },
-    spin: (on) => saveView({ spin: on })
+let windowFolded = false
+let passthroughIgnored = false
+let draggingWindow = false
+const lastPointer = { x: -1, y: -1 }
+
+function setPassthrough(ignore: boolean) {
+  if (ignore === passthroughIgnored) return
+  passthroughIgnored = ignore
+  getActivePhoneApi()?.setMousePassthrough(ignore)
+}
+
+function isHit(x: number, y: number): boolean {
+  if (x >= phoneBox.left && x <= phoneBox.right && y >= phoneBox.top && y <= phoneBox.bottom) {
+    return true
+  }
+  const btn = document.querySelector<HTMLElement>('[data-testid="fold-toggle-btn"]')
+  if (btn) {
+    const r = btn.getBoundingClientRect()
+    if (x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4) {
+      return true
+    }
+  }
+  return false
+}
+
+addEventListener('mousemove', (e) => {
+  lastPointer.x = e.clientX
+  lastPointer.y = e.clientY
+  if (!draggingWindow && e.buttons === 0) {
+    setPassthrough(!isHit(e.clientX, e.clientY))
+  }
+})
+
+addEventListener(
+  'pointerdown',
+  () => {
+    draggingWindow = true
+    setPassthrough(false)
   },
-  view().spin
+  true
 )
+
+addEventListener('pointerup', (e) => {
+  draggingWindow = false
+  lastPointer.x = e.clientX
+  lastPointer.y = e.clientY
+  setPassthrough(!isHit(e.clientX, e.clientY))
+})
+
+addEventListener('pointercancel', () => {
+  draggingWindow = false
+})
+
+addEventListener('blur', () => {
+  draggingWindow = false
+})
+
+document.documentElement.addEventListener('mouseleave', () => {
+  if (!draggingWindow) setPassthrough(true)
+})
+
+function syncWindowFolded(folded: boolean) {
+  if (folded === windowFolded) return
+  windowFolded = folded
+  void getActivePhoneApi()?.setWindowFolded(folded)
+}
+
+const hud = mountHud({
+  angle: (v) => {
+    if (v > 90) syncWindowFolded(false)
+    setAngle(v)
+    saveView({ deg: targetAngle })
+  },
+  toggle: () => {
+    const opening = targetAngle <= 90
+    if (opening) syncWindowFolded(false)
+    setAngle(opening ? 180 : 0)
+    saveView({ deg: targetAngle })
+  },
+  flip: () => {
+    targetYaw += Math.PI
+    hud.yaw(targetYaw)
+    saveView({ yaw: targetYaw })
+  },
+  home: goHome,
+  reset: () => {
+    // Back to the front view: yaw unwinds the short way, the camera eases home.
+    targetYaw = 0
+    hud.yaw(0)
+    homing = nextHoming(homing, 'reset')
+    saveView({ yaw: 0, az: 0, pol: Math.PI / 2, dist: EYE.z })
+  },
+  spin: (on) => saveView({ spin: on })
+})
 controls.addEventListener('start', () => {
   hud.hideHint()
   homing = nextHoming(homing, 'drag')
@@ -556,23 +605,33 @@ let orbitSave = 0
 controls.addEventListener('change', () => {
   clearTimeout(orbitSave)
   orbitSave = setTimeout(
-    () => saveView({ az: controls.getAzimuthalAngle(), pol: controls.getPolarAngle(), dist: controls.getDistance() }),
+    () => saveView({ az: controls.getAzimuthalAngle(), pol: controls.getPolarAngle() }),
     300
   )
 })
 
+const FOLD_MS = 640
+const easeFold = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 let targetAngle = Number(q.get('deg') ?? view().deg ?? 180)
 let angle = targetAngle
+let foldAnim: { from: number; to: number; start: number; duration: number } | null = null
 let yaw = Number(q.get('yaw') ?? view().yaw ?? 0)
 let targetYaw = yaw
 
-function setAngle(v: number) {
+function setAngle(v: number, immediate = false) {
   targetAngle = Math.min(180, Math.max(0, v))
   hud.target(targetAngle)
+  if (immediate || Math.abs(targetAngle - angle) < 0.05) {
+    angle = targetAngle
+    foldAnim = null
+  } else {
+    foldAnim = { from: angle, to: targetAngle, start: performance.now(), duration: FOLD_MS }
+  }
 }
 // The buttons on the frame have keys too, in packages/shell/buttons.ts.
 addEventListener('keydown', (e) => e.key === 'Escape' && goHome())
-setAngle(targetAngle)
+setAngle(targetAngle, true)
+if (targetAngle <= 90) syncWindowFolded(true)
 
 /**
  * Where the lead passes between the displays: above it the inner display is
@@ -735,12 +794,31 @@ renderer.setAnimationLoop((now) => {
     last = now
     return
   }
-  // Ease toward the targets at a rate independent of frame rate.
-  const dt = Math.min(now - last, 50)
+  // Ease toward the targets with a crisp cubic fold curve and subtle 3D perspective flourish.
+  const dt = Math.min(now - last, 1000)
   const k = 1 - 0.92 ** (dt / 16.7)
   last = now
-  angle = mix(angle, targetAngle, k)
-  yaw = mix(yaw, targetYaw, k)
+  let foldYaw = 0
+  if (foldAnim) {
+    const t = Math.min(1, Math.max(0, (now - foldAnim.start) / foldAnim.duration))
+    const e = easeFold(t)
+    angle = mix(foldAnim.from, foldAnim.to, e)
+    const swing = Math.sin(t * Math.PI)
+    foldYaw = swing * (foldAnim.to < foldAnim.from ? -0.15 : 0.13)
+    if (t >= 1) {
+      angle = foldAnim.to
+      foldAnim = null
+      foldYaw = 0
+      if (lastPointer.x >= 0 && !draggingWindow) {
+        setPassthrough(!isHit(lastPointer.x, lastPointer.y))
+      }
+    }
+  } else {
+    angle = targetAngle
+  }
+  yaw = Math.abs(targetYaw - yaw) < 0.005 ? targetYaw : mix(yaw, targetYaw, k)
+  if (targetAngle > 90 && windowFolded) syncWindowFolded(false)
+  else if (!foldAnim && targetAngle <= 90 && angle <= 0.1 && !windowFolded) syncWindowFolded(true)
   // Not while the boot screen is up: the phone turns once the OS is on the glass.
   if (hud.spinning() && booted()) targetYaw += 0.004
   hud.angle(angle)
@@ -751,10 +829,11 @@ renderer.setAnimationLoop((now) => {
 
   bend.value = ((180 - angle) / 180) * Math.PI
   hinge.rotation.y = bend.value
-  phone.rotation.y = yaw
+  phone.rotation.y = yaw + foldYaw
   // Facing you means facing the eye: a drag orbits the camera, not the phone, and still turns it as you see it.
   setPose(yaw - controls.getAzimuthalAngle(), angle)
-  hardware.tick(dt / 1000)
+  const closedT = smooth(Math.max(0, Math.min(1, (90 - angle) / 90)))
+  hardware.tick(dt / 1000, closedT)
   const torch = toggles.torch && !device.off
   for (const m of led) (m.material as THREE.MeshStandardMaterial).emissiveIntensity = torch ? 6 : 0
   ledLight.intensity = torch ? 4 : 0
@@ -799,7 +878,7 @@ renderer.setAnimationLoop((now) => {
   // Open flat, the cover is off like the bake has it: from the back you should
   // see a sleeping display, not a blurred copy of the app. It fades out over the
   // last 30° so the mirror is never a pop when the fold begins.
-  outerLive.visible = facing(outerLive) && (angle < 1 || (app && angle < FLAT))
+  outerLive.visible = facing(outerLive) && (angle < 2.5 || (app && angle < FLAT))
   outerLive.element.style.opacity = Math.min(1, (FLAT - angle) / 30).toFixed(3)
   coverFold(outerLive.visible ? smooth(Math.min(1, angle / 90)) : 0)
   // The clip is what keeps the inner panel inside the half that is still
@@ -823,7 +902,7 @@ renderer.setAnimationLoop((now) => {
   innerFold(clip < 0.5 && angle < FLAT ? smooth(Math.min(1, bend.value / (Math.PI / 2))) : 0)
   // No depth test either: a turned panel would still take the clicks meant for
   // the frame drawn over it, so it is scenery until it is flat.
-  const touch = angle < 1
+  const touch = angle < 2.5
   if (touch !== coverTouch) {
     coverTouch = touch
     outerLive.element.style.pointerEvents = touch ? 'auto' : 'none'

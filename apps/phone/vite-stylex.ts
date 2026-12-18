@@ -24,7 +24,8 @@ export function stylexVite(): Plugin {
   };
 
   const refresh = () => {
-    if (!server || queued) return;
+    if (!server) return;
+    if (queued) clearTimeout(queued);
     queued = setTimeout(() => {
       queued = undefined;
       const clientEnv = server?.environments?.client;
@@ -35,7 +36,7 @@ export function stylexVite(): Plugin {
         const mod = server.moduleGraph.getModuleById(RESOLVED);
         if (mod) void server.reloadModule(mod);
       }
-    }, 50);
+    }, 250);
   };
 
   return {

@@ -27,6 +27,12 @@ contextBridge.exposeInMainWorld('libertyConnect', {
   phone: {
     windowAction: (action: 'minimize' | 'close') =>
       ipcRenderer.invoke('lc:phone:windowAction', action),
+    setWindowFolded: (folded: boolean) => ipcRenderer.invoke('lc:phone:setWindowFolded', folded),
+    setMousePassthrough: (ignore: boolean) =>
+      ipcRenderer.send('lc:phone:setMousePassthrough', ignore),
+    windowDragStart: () => ipcRenderer.send('lc:phone:windowDragStart'),
+    windowDragMove: () => ipcRenderer.send('lc:phone:windowDragMove'),
+    windowDragEnd: () => ipcRenderer.send('lc:phone:windowDragEnd'),
     getSnapshot: () => ipcRenderer.invoke('lc:phone:getSnapshot'),
     completeOnboarding: (input: unknown) => ipcRenderer.invoke('lc:phone:completeOnboarding', input),
     unlockPin: (pin: string) => ipcRenderer.invoke('lc:phone:unlockPin', pin),
@@ -63,5 +69,7 @@ contextBridge.exposeInMainWorld('libertyConnect', {
     savePairing: (input: unknown) => ipcRenderer.invoke('lc:phone:savePairing', input),
     joinServer: (input: unknown) => ipcRenderer.invoke('lc:phone:joinServer', input),
     importCustomAppFile: () => ipcRenderer.invoke('lc:phone:importCustomAppFile'),
+    checkSoftwareUpdate: () => ipcRenderer.invoke('lc:phone:checkSoftwareUpdate'),
+    installSoftwareUpdate: () => ipcRenderer.invoke('lc:phone:installSoftwareUpdate'),
   },
 });

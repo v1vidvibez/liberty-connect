@@ -7,8 +7,11 @@ import {
   net,
   protocol,
   safeStorage,
+  screen,
   session,
 } from 'electron';
+import { createHash } from 'node:crypto';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -23,6 +26,8 @@ import {
   PublishedCustomAppSchema,
   RtdbPaths,
   SharedCloudConfigSchema,
+  SoftwareUpdateReleaseSchema,
+  validateSsrfTarget,
   type ActorContext,
   type Unsubscribe,
 } from '@liberty-connect/protocol';
@@ -71,15 +76,29 @@ const resolvedUserData = customUserData
   : path.join(app.getPath('appData'), 'LibertyConnect', PROFILE_DIR);
 app.setPath('userData', resolvedUserData);
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
+if (!process.env.ELECTRON_RENDERER_URL) {
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+  }
 }
 
 const CSP_POLICY =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; frame-src 'self' data: blob: lcapp:; connect-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
+const DEV_CSP_POLICY =
+  "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; frame-src 'self' data: blob: lcapp:; connect-src 'self' data: blob: ws://localhost:* http://localhost:*; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
 let mainWindow: BrowserWindow | null = null;
+let mousePassthrough = false;
+let dragOrigin: {
+  winX: number;
+  winY: number;
+  width: number;
+  height: number;
+  cursorX: number;
+  cursorY: number;
+} | null = null;
 let phoneController: PhoneController | null = null;
 let mediaStore: DiskLocalMediaStore | null = null;
 let phoneVault: PhoneSecretVault | null = null;
@@ -102,8 +121,8 @@ const MIME_BY_EXT: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-const PHONE_WIDTH = 818;
-const PHONE_HEIGHT = 664;
+const PHONE_UNFOLDED_WIDTH = 696;
+const PHONE_HEIGHT = 496;
 
 function resolvePhoneIconPath(): string | undefined {
   const candidates = [
@@ -117,10 +136,10 @@ function createMainWindow(): void {
   const isHeadless = process.env.LIBERTY_CONNECT_HEADLESS === '1';
   const iconPath = resolvePhoneIconPath();
   const win = new BrowserWindow({
-    width: PHONE_WIDTH,
+    width: PHONE_UNFOLDED_WIDTH,
     height: PHONE_HEIGHT,
-    minWidth: 680,
-    minHeight: 420,
+    minWidth: 360,
+    minHeight: 400,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -176,6 +195,65 @@ function registerPhoneIpc(ctrl: PhoneController, media: DiskLocalMediaStore): vo
     if (!mainWindow) return;
     if (action === 'minimize') mainWindow.minimize();
     else if (action === 'close') mainWindow.close();
+  });
+
+  ipcMain.handle('lc:phone:setWindowFolded', () => {
+    // Keep the transparent window fixed at PHONE_UNFOLDED_WIDTH x PHONE_HEIGHT so folding/unfolding
+    // never triggers a Windows DWM/ANGLE swap-chain resize flash; click-through handles transparency.
+    return;
+  });
+
+  ipcMain.on('lc:phone:setMousePassthrough', (_e, rawIgnore: unknown) => {
+    const ignore = rawIgnore === true;
+    if (!mainWindow || mainWindow.isDestroyed() || process.env.LIBERTY_CONNECT_HEADLESS === '1') {
+      return;
+    }
+    if (ignore === mousePassthrough) return;
+    mousePassthrough = ignore;
+    if (ignore) {
+      mainWindow.setIgnoreMouseEvents(true, { forward: true });
+    } else {
+      mainWindow.setIgnoreMouseEvents(false);
+    }
+  });
+
+  ipcMain.on('lc:phone:windowDragStart', () => {
+    if (!mainWindow || mainWindow.isDestroyed() || process.env.LIBERTY_CONNECT_HEADLESS === '1') {
+      dragOrigin = null;
+      return;
+    }
+    if (mousePassthrough) {
+      mousePassthrough = false;
+      mainWindow.setIgnoreMouseEvents(false);
+    }
+    const bounds = mainWindow.getBounds();
+    const cursor = screen.getCursorScreenPoint();
+    dragOrigin = {
+      winX: bounds.x,
+      winY: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      cursorX: cursor.x,
+      cursorY: cursor.y,
+    };
+  });
+
+  ipcMain.on('lc:phone:windowDragMove', () => {
+    if (!dragOrigin || !mainWindow || mainWindow.isDestroyed()) return;
+    const cursor = screen.getCursorScreenPoint();
+    mainWindow.setBounds(
+      {
+        x: Math.round(dragOrigin.winX + (cursor.x - dragOrigin.cursorX)),
+        y: Math.round(dragOrigin.winY + (cursor.y - dragOrigin.cursorY)),
+        width: dragOrigin.width,
+        height: dragOrigin.height,
+      },
+      false,
+    );
+  });
+
+  ipcMain.on('lc:phone:windowDragEnd', () => {
+    dragOrigin = null;
   });
 
   ipcMain.handle('lc:phone:getSnapshot', () => ctrl.getSnapshot());
@@ -549,6 +627,83 @@ function registerPhoneIpc(ctrl: PhoneController, media: DiskLocalMediaStore): vo
     ctrl.installCustomAppFromHtml(html);
     return { canceled: false, snapshot: ctrl.getSnapshot() };
   });
+
+  ipcMain.handle('lc:phone:checkSoftwareUpdate', async () => {
+    if (firebaseAdapter?.isConnected()) {
+      const uid = firebaseAdapter.getUid();
+      const snap = ctrl.getSnapshot();
+      if (uid) {
+        try {
+          const actor: ActorContext = { uid, role: snap.role, isHost: false };
+          const raw = await firebaseAdapter.get<unknown>(actor, RtdbPaths.publicSoftwareUpdate());
+          const parsed = SoftwareUpdateReleaseSchema.safeParse(raw);
+          ctrl.applyCloudSync({ availableUpdate: parsed.success ? parsed.data : null });
+        } catch {
+          // Keep last known update state if offline or unreadable
+        }
+      }
+    }
+    ctrl.markUpdateChecked();
+    return ctrl.getSnapshot();
+  });
+
+  ipcMain.handle('lc:phone:installSoftwareUpdate', async () => {
+    const snap = ctrl.getSnapshot();
+    const release = snap.softwareUpdate.availableUpdate;
+    if (!release) {
+      throw new Error('No software update is currently available from your Host.');
+    }
+
+    let otaDir: string | null = null;
+    if (release.bundleUrl) {
+      const parsedUrl = new URL(release.bundleUrl);
+      const records = await dns.lookup(parsedUrl.hostname, { all: true });
+      const resolvedIps = records.map((r) => r.address);
+      const safeUrl = validateSsrfTarget(release.bundleUrl, resolvedIps, [parsedUrl.hostname]);
+
+      const res = await fetch(safeUrl.toString());
+      if (!res.ok) {
+        throw new Error(`Failed to download update bundle (${res.status}).`);
+      }
+      const rawText = await res.text();
+      if (Buffer.byteLength(rawText, 'utf8') > 25 * 1024 * 1024) {
+        throw new Error('OTA update bundle exceeds 25 MB limit.');
+      }
+      if (release.bundleSha256) {
+        const digest = createHash('sha256').update(rawText, 'utf8').digest('hex');
+        if (digest.toLowerCase() !== release.bundleSha256.toLowerCase()) {
+          throw new Error('OTA update bundle SHA-256 verification failed.');
+        }
+      }
+
+      const bundleSchema = z.object({
+        schemaVersion: z.literal(1),
+        files: z.record(z.string(), z.string()),
+      });
+      const bundle = bundleSchema.parse(JSON.parse(rawText));
+      const safeId = release.releaseId.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const targetDir = path.resolve(resolvedUserData, 'ota-updates', safeId, 'renderer');
+      fs.rmSync(targetDir, { recursive: true, force: true });
+      fs.mkdirSync(targetDir, { recursive: true });
+
+      for (const [relPath, b64] of Object.entries(bundle.files)) {
+        const normalized = relPath.replace(/^\/+/, '');
+        if (!normalized || normalized.includes('..') || path.isAbsolute(normalized)) {
+          throw new Error(`Unsafe OTA file path: ${relPath}`);
+        }
+        const dest = path.resolve(targetDir, normalized);
+        if (!dest.startsWith(targetDir + path.sep)) {
+          throw new Error(`OTA path escapes target directory: ${relPath}`);
+        }
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, Buffer.from(b64, 'base64'));
+      }
+      otaDir = targetDir;
+    }
+
+    ctrl.completeSoftwareUpdateInstall(release, otaDir);
+    return { snapshot: ctrl.getSnapshot(), requiresReload: Boolean(otaDir) };
+  });
 }
 
 async function connectCloudIfConfigured(
@@ -614,6 +769,10 @@ async function connectCloudIfConfigured(
           .map((res) => res.data);
         ctrl.applyCloudSync({ serverCustomApps: apps });
       }),
+      firebaseAdapter.subscribe(actor, RtdbPaths.publicSoftwareUpdate(), (val) => {
+        const parsed = SoftwareUpdateReleaseSchema.safeParse(val);
+        ctrl.applyCloudSync({ availableUpdate: parsed.success ? parsed.data : null });
+      }),
     );
   } catch {
     ctrl.setFirebaseConnected(false);
@@ -635,12 +794,28 @@ void app.whenReady().then(() => {
     if (!relPath || relPath.endsWith('/')) {
       relPath = `${relPath}index.html`;
     }
-    const resolved = path.resolve(rendererRoot, relPath);
-    if (!resolved.startsWith(rendererRoot + path.sep) && resolved !== rendererRoot) {
-      return new Response('Forbidden', { status: 403 });
+    let resolved: string | null = null;
+    const otaDir = phoneController?.getActiveOtaDir();
+    if (otaDir) {
+      const otaRoot = path.resolve(otaDir);
+      const otaCandidate = path.resolve(otaRoot, relPath);
+      if (
+        (otaCandidate.startsWith(otaRoot + path.sep) || otaCandidate === otaRoot) &&
+        fs.existsSync(otaCandidate) &&
+        !fs.statSync(otaCandidate).isDirectory()
+      ) {
+        resolved = otaCandidate;
+      }
     }
-    if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
-      return new Response('Not Found', { status: 404 });
+    if (!resolved) {
+      const fallback = path.resolve(rendererRoot, relPath);
+      if (!fallback.startsWith(rendererRoot + path.sep) && fallback !== rendererRoot) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (!fs.existsSync(fallback) || fs.statSync(fallback).isDirectory()) {
+        return new Response('Not Found', { status: 404 });
+      }
+      resolved = fallback;
     }
     const ext = path.extname(resolved).toLowerCase();
     const mime = MIME_BY_EXT[ext] ?? 'application/octet-stream';
@@ -696,7 +871,12 @@ void app.whenReady().then(() => {
   });
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    const policy = details.url.startsWith('lcapp:') ? LCAPP_CSP : CSP_POLICY;
+    const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
+    const policy = details.url.startsWith('lcapp:')
+      ? LCAPP_CSP
+      : isDev
+        ? DEV_CSP_POLICY
+        : CSP_POLICY;
     callback({
       responseHeaders: {
         ...details.responseHeaders,

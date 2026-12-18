@@ -9,9 +9,10 @@
 // springs back; pause and it becomes a card: let go and the app switcher opens
 // around it, drag it sideways and the halves are offered to drop it on (grab()).
 
-import { chrome, glass, radius, shadow } from '@duo/uikit/tokens.stylex.ts'
+import { Sym } from '@duo/uikit/sym.tsx'
+import { chrome, colors, glass, radius, shadow } from '@duo/uikit/tokens.stylex.ts'
 import * as stylex from '@stylexjs/stylex'
-import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { type Box, type Side, zoom } from './gestures.ts'
 import type { Scene, Scenes } from './scenes.ts'
@@ -22,7 +23,9 @@ export function HomeBar({
   light,
   off,
   faint,
-  onPointerDown
+  title,
+  onPointerDown,
+  onContextMenu
 }: {
   side?: Side
   /** Where the divider sits, so a half's bar stays centred on its half. */
@@ -31,11 +34,14 @@ export function HomeBar({
   off?: boolean
   /** On the home screen: barely there, a hint that a swipe up finds the parked apps. */
   faint?: boolean
+  title?: string
   onPointerDown?: (e: ReactPointerEvent<HTMLDivElement>) => void
+  onContextMenu?: (e: ReactMouseEvent<HTMLDivElement>) => void
 }) {
   return (
     <div
       data-homebar=""
+      title={title}
       {...stylex.props(
         styles.homebar,
         side && styles.homebarAt(side === 'left' ? split * 50 : 50 + split * 50),
@@ -44,7 +50,24 @@ export function HomeBar({
         off && styles.homebarOff
       )}
       onPointerDown={onPointerDown}
+      onContextMenu={onContextMenu}
     />
+  )
+}
+
+export function SwitcherButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="app-switcher-btn"
+      aria-label="Open App Switcher"
+      title="App Switcher"
+      {...stylex.props(styles.switcherBtn)}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={onClick}
+    >
+      <Sym name="stack" size={13} />
+    </button>
   )
 }
 
@@ -104,6 +127,9 @@ export function HomeBars({ ctl, wide, lockedRef, reveal, off, drop, onDrop, onSw
     let zoned = false
     /** Where the hand was when the hold fired; a swipe up is rarely dead straight, so drift before it does not count. */
     let hx = 0
+    let anchorX = 0
+    let anchorY = 0
+    let armed = false
     let over: Side | null = null
     let timer = 0
     // How far up the card sits: with the hand, but never off the top of the glass.
@@ -119,6 +145,7 @@ export function HomeBars({ ctl, wide, lockedRef, reveal, off, drop, onDrop, onSw
     }
     const hold = () => {
       held = true
+      armed = false
       hx = dx
       sc = 0.4
       paint()
@@ -142,8 +169,18 @@ export function HomeBars({ ctl, wide, lockedRef, reveal, off, drop, onDrop, onSw
       } else {
         sc = Math.max(0.4, 1 - Math.max(0, dy) / (H * 0.5))
         if (home) home.currentTime = Math.min(1, Math.max(0, dy / 140)) * 420
-        clearTimeout(timer)
-        if (!lockedRef.current && dy > 60) timer = setTimeout(hold, 220)
+        if (!lockedRef.current && dy > 42) {
+          if (!armed || Math.hypot(dx - anchorX, dy - anchorY) > 12) {
+            clearTimeout(timer)
+            anchorX = dx
+            anchorY = dy
+            armed = true
+            timer = setTimeout(hold, 180)
+          }
+        } else if (armed) {
+          clearTimeout(timer)
+          armed = false
+        }
       }
       paint()
     }
@@ -205,8 +242,8 @@ export function HomeBars({ ctl, wide, lockedRef, reveal, off, drop, onDrop, onSw
           home
         )
       }
-      // swipe()'s commit rule, a third of the way or a flick, plus a press that never moved: the Home tap.
-      if (dy > 49 || v > 0.6 || Math.abs(dy) < 4 * s) {
+      // Forgiving Home tap (click with slight drift), upward swipe, or flick.
+      if (dy > 32 || v > 0.45 || Math.hypot(dx, dy) < 18) {
         return park(e.id, [zoom(el, e.from, true, z, start), ...(home ? [home] : [])])
       }
       springBack(start)
@@ -278,9 +315,18 @@ export function HomeBars({ ctl, wide, lockedRef, reveal, off, drop, onDrop, onSw
             split={ctl.split}
             light={e.a.light}
             off={off || !!drop}
-            onPointerDown={(ev) => grab(ev.nativeEvent, e)}
+            title="Click to go Home · Right-click or hold for App Switcher"
+            onPointerDown={(ev) => {
+              if (ev.button !== 0) return
+              grab(ev.nativeEvent, e)
+            }}
+            onContextMenu={(ev) => {
+              ev.preventDefault()
+              onSwitch()
+            }}
           />
         ))}
+      {!off && !drop && ctl.scenes.some((e) => e.phase === 'shown') && <SwitcherButton onClick={onSwitch} />}
       {/* The two halves offered to an app on a finger; the one under it lights up. */}
       {drop && (
         <div data-drop={drop.side ?? 'none'} {...stylex.props(styles.zones)}>
@@ -297,38 +343,64 @@ export function HomeBars({ ctl, wide, lockedRef, reveal, off, drop, onDrop, onSw
 const fade = stylex.keyframes({ from: { opacity: 0 } })
 
 const styles = stylex.create({
-  // The pill is 5 px; the strip you can grab to swipe it up is 22.
+  // The pill is 5 px; the strip you can grab or click is 30 px.
   homebar: {
     position: 'absolute',
     bottom: 0,
     left: '50%',
     width: 180,
-    height: 22,
+    height: 30,
     marginLeft: -90,
     zIndex: 8,
     cursor: 'pointer',
     touchAction: 'none',
-    transitionProperty: 'opacity',
+    transitionProperty: 'opacity, transform',
     transitionDuration: '.2s',
+    transform: { default: null, ':active': 'scale(0.96)' },
     '::after': {
       content: '""',
       position: 'absolute',
-      left: 30,
-      right: 30,
-      bottom: 7,
+      left: { default: 30, ':hover': 22 },
+      right: { default: 30, ':hover': 22 },
+      bottom: 8,
       height: 5,
       borderRadius: radius.xs,
       backgroundColor: chrome.indicator,
-      transitionProperty: 'opacity',
+      transitionProperty: 'opacity, left, right',
       transitionDuration: '.2s',
-      opacity: { default: null, ':active': 0.45 }
+      opacity: { default: null, ':hover': 0.9, ':active': 0.6 }
     }
   },
   homebarAt: (pct: number) => ({ left: `${pct}%` }),
   homebarLight: { '::after': { backgroundColor: chrome.indicatorDark } },
-  homebarFaint: { '::after': { opacity: { default: 0.35, ':active': 0.7 } } },
+  homebarFaint: { '::after': { opacity: { default: 0.35, ':hover': 0.8, ':active': 0.7 } } },
   // Nothing to go home to while the home screen is what you are looking at.
   homebarOff: { opacity: 0, pointerEvents: 'none' },
+  switcherBtn: {
+    position: 'absolute',
+    right: 16,
+    bottom: 4,
+    width: 28,
+    height: 28,
+    zIndex: 8,
+    borderWidth: 0,
+    borderRadius: radius.circle,
+    display: 'grid',
+    placeItems: 'center',
+    cursor: 'pointer',
+    color: colors.white,
+    backgroundColor: {
+      default: 'rgba(28, 30, 38, 0.56)',
+      ':hover': 'rgba(46, 50, 64, 0.84)',
+      ':active': 'rgba(64, 69, 86, 0.95)'
+    },
+    backdropFilter: glass.blur,
+    WebkitBackdropFilter: glass.blur,
+    boxShadow: shadow.rim,
+    transitionProperty: 'background-color, transform',
+    transitionDuration: '.16s',
+    transform: { default: null, ':active': 'scale(0.92)' }
+  },
   zones: {
     position: 'absolute',
     top: 0,

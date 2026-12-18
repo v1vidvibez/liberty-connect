@@ -6,6 +6,7 @@ import type {
   HostBridgeStatus,
   PlayerTelemetryDto,
   PublishedCustomApp,
+  SoftwareUpdateRelease,
   WalletLedgerEntry,
 } from '@liberty-connect/protocol';
 
@@ -71,6 +72,7 @@ export interface PhoneSnapshotView {
   username: string;
   role: ClientAssignableRole;
   hasPin: boolean;
+  pinLength: number | null;
   unlocked: boolean;
   preferences: {
     theme: LcThemeMode;
@@ -173,10 +175,30 @@ export interface PhoneSnapshotView {
   media: LocalMediaItemView[];
   serverCustomApps: PublishedCustomApp[];
   captureConsentGranted: boolean;
+  softwareUpdate: {
+    installedVersion: string;
+    installedBuild: string;
+    installedReleaseId: string;
+    activeOtaDir: string | null;
+    lastCheckedAt: number | null;
+    updateAvailable: boolean;
+    availableUpdate: SoftwareUpdateRelease | null;
+    history: Array<{
+      releaseId: string;
+      version: string;
+      buildNumber: string;
+      installedAt: number;
+    }>;
+  };
 }
 
 export interface PhoneBridgeApi {
   windowAction: (action: 'minimize' | 'close') => Promise<void>;
+  setWindowFolded: (folded: boolean) => Promise<void>;
+  setMousePassthrough: (ignore: boolean) => void;
+  windowDragStart: () => void;
+  windowDragMove: () => void;
+  windowDragEnd: () => void;
   getSnapshot: () => Promise<PhoneSnapshotView>;
   completeOnboarding: (input: {
     theme: LcThemeMode;
@@ -253,6 +275,8 @@ export interface PhoneBridgeApi {
     inviteCode: string;
   }) => Promise<PhoneSnapshotView>;
   importCustomAppFile: () => Promise<{ canceled: boolean; snapshot?: PhoneSnapshotView }>;
+  checkSoftwareUpdate: () => Promise<PhoneSnapshotView>;
+  installSoftwareUpdate: () => Promise<{ snapshot: PhoneSnapshotView; requiresReload: boolean }>;
 }
 
 export interface LibertyConnectPhoneBridge {

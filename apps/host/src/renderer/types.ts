@@ -8,6 +8,7 @@ import type {
   PlayerTelemetryDto,
   PublishedCustomApp,
   ServerConfig,
+  SoftwareUpdateRelease,
   WalletLedgerEntry,
 } from '@liberty-connect/protocol';
 
@@ -74,6 +75,8 @@ export interface HostSnapshotView {
   };
   serverConfig: ServerConfig;
   customApps: PublishedCustomApp[];
+  globalSoftwareUpdate: SoftwareUpdateRelease | null;
+  publishedSoftwareUpdate: SoftwareUpdateRelease | null;
   lastError: string | null;
 }
 
@@ -152,6 +155,19 @@ export interface LibertyConnectHostApi {
   publishCustomApp: (html: string) => Promise<PublishedCustomApp>;
   removeCustomApp: (appId: string) => Promise<{ ok: true }>;
   resetCalibration: () => Promise<HostSnapshotView['calibration']>;
+  approveSoftwareUpdate: (override?: {
+    releaseId?: string;
+    version?: string;
+    buildNumber?: string;
+    title?: string;
+    releaseNotes?: string;
+    sizeLabel?: string;
+    bundleUrl?: string | null;
+    bundleSha256?: string | null;
+    publishedBy?: string;
+  }) => Promise<SoftwareUpdateRelease>;
+  importUpdateManifest: () => Promise<{ canceled: boolean; release?: SoftwareUpdateRelease }>;
+  clearSoftwareUpdate: () => Promise<{ ok: true }>;
 }
 
 export interface LibertyConnectBridge {

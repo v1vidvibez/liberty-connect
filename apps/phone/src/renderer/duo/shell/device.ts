@@ -16,14 +16,34 @@ export const goHome = () => homes.forEach((f) => f())
 export const lockState = { locked: true }
 const locks: (() => void)[] = []
 const unlocks: (() => void)[] = []
+
+// Whether the user has pulled up from the lock screen clock into the numeric
+// passcode keypad. Shared across inner/outer displays so folding keeps state.
+let passcodeShown = false
+const passcodeSubs = new Set<() => void>()
+export const getPasscodeOpen = () => passcodeShown
+export const setPasscodeOpen = (open: boolean) => {
+  if (passcodeShown === open) return
+  passcodeShown = open
+  passcodeSubs.forEach((f) => f())
+}
+export const subscribePasscodeOpen = (f: () => void) => {
+  passcodeSubs.add(f)
+  return () => {
+    passcodeSubs.delete(f)
+  }
+}
+
 /** Back to the lock screen, on every display. */
 export const lockAll = () => {
   lockState.locked = true
+  setPasscodeOpen(false)
   homes.forEach((f) => f())
   locks.forEach((f) => f())
 }
 export const unlockAll = () => {
   lockState.locked = false
+  setPasscodeOpen(false)
   unlocks.forEach((f) => f())
 }
 

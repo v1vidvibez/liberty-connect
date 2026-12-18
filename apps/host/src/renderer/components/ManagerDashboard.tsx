@@ -16,7 +16,7 @@ import {
   generateLcAppAiPrompt,
 } from '../utils/aiPromptGenerator.js';
 
-type TabId = 'overview' | 'devices' | 'wallet' | 'commands' | 'apps' | 'calibration';
+type TabId = 'overview' | 'devices' | 'wallet' | 'commands' | 'apps' | 'updates' | 'calibration';
 
 interface ManagerDashboardProps {
   api: LibertyConnectHostApi;
@@ -79,6 +79,15 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
   const [appHtml, setAppHtml] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLabel, setPreviewLabel] = useState<string>('Sandbox Preview');
+
+  // Software Update state
+  const [updVersion, setUpdVersion] = useState('iOS 27.1');
+  const [updBuild, setUpdBuild] = useState('27B100');
+  const [updTitle, setUpdTitle] = useState('Liberty Connect Phone Update');
+  const [updNotes, setUpdNotes] = useState(
+    'Companion performance, UI polish, and security improvements.',
+  );
+  const [updBundleUrl, setUpdBundleUrl] = useState('');
 
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -228,6 +237,11 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
     }
   }
 
+  const pendingGlobalUpdate = Boolean(
+    snapshot.globalSoftwareUpdate &&
+      snapshot.globalSoftwareUpdate.releaseId !== snapshot.publishedSoftwareUpdate?.releaseId,
+  );
+
   return (
     <div>
       <nav className="lc-tabs" aria-label="Manager sections">
@@ -238,6 +252,7 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
             ['wallet', 'RP Wallet'],
             ['commands', 'Commands'],
             ['apps', 'App Studio'],
+            ['updates', pendingGlobalUpdate ? 'Software Updates (1)' : 'Software Updates'],
             ['calibration', 'Map Sync'],
           ] as const
         ).map(([id, label]) => (
@@ -290,6 +305,14 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
             </p>
             <p>
               <strong>Published Phone Apps:</strong> {snapshot.customApps.length}
+            </p>
+            <p>
+              <strong>Phone Software Update:</strong>{' '}
+              {pendingGlobalUpdate && snapshot.globalSoftwareUpdate
+                ? `${snapshot.globalSoftwareUpdate.version} ready to send`
+                : snapshot.publishedSoftwareUpdate
+                  ? `${snapshot.publishedSoftwareUpdate.version} live on server`
+                  : 'iOS 27 (Up to date)'}
             </p>
             <p>
               <strong>Last Sync:</strong>{' '}
@@ -1176,6 +1199,186 @@ export function ManagerDashboard({ api, snapshot, onRefresh }: ManagerDashboardP
                 }
               >
                 Save Domains
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'updates' && (
+        <div className="lc-stack">
+          <div className="lc-grid">
+            <div className="lc-card">
+              <h2>Incoming Developer Update</h2>
+              {snapshot.globalSoftwareUpdate ? (
+                <>
+                  <p>
+                    <strong>Version:</strong> {snapshot.globalSoftwareUpdate.version} (Build{' '}
+                    {snapshot.globalSoftwareUpdate.buildNumber})
+                  </p>
+                  <p>
+                    <strong>Title:</strong> {snapshot.globalSoftwareUpdate.title}
+                  </p>
+                  <p>
+                    <strong>Size:</strong> {snapshot.globalSoftwareUpdate.sizeLabel}
+                  </p>
+                  <p className="lc-subtitle">{snapshot.globalSoftwareUpdate.releaseNotes}</p>
+                  <div className="lc-row">
+                    <button
+                      type="button"
+                      className="lc-btn"
+                      onClick={() =>
+                        void runAction(async () => {
+                          const approved = await api.approveSoftwareUpdate();
+                          setNotice(
+                            `Approved ${approved.version} — players can now install it in Settings > General > Software Update.`,
+                          );
+                        })
+                      }
+                    >
+                      Update Server &amp; Send to Phones
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="lc-subtitle">
+                  No pending developer release in the global feed. Import an update-manifest.json
+                  file or compose an update below.
+                </p>
+              )}
+              <div className="lc-row" style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="lc-btn lc-btn-secondary"
+                  onClick={() =>
+                    void runAction(async () => {
+                      const res = await api.importUpdateManifest();
+                      if (!res.canceled && res.release) {
+                        setNotice(
+                          `Loaded manifest ${res.release.version} (${res.release.buildNumber}). Click "Update Server & Send to Phones" to roll it out.`,
+                        );
+                      }
+                    })
+                  }
+                >
+                  Import Manifest JSON
+                </button>
+              </div>
+            </div>
+
+            <div className="lc-card">
+              <h2>Active Server Rollout (Sent to Phones)</h2>
+              {snapshot.publishedSoftwareUpdate ? (
+                <>
+                  <p>
+                    <strong>Live Version:</strong> {snapshot.publishedSoftwareUpdate.version} (Build{' '}
+                    {snapshot.publishedSoftwareUpdate.buildNumber})
+                  </p>
+                  <p>
+                    <strong>Release ID:</strong> {snapshot.publishedSoftwareUpdate.releaseId}
+                  </p>
+                  <p>
+                    <strong>Title:</strong> {snapshot.publishedSoftwareUpdate.title}
+                  </p>
+                  <p className="lc-subtitle">{snapshot.publishedSoftwareUpdate.releaseNotes}</p>
+                  <div className="lc-row">
+                    <button
+                      type="button"
+                      className="lc-btn lc-btn-danger"
+                      onClick={() =>
+                        void runAction(async () => {
+                          await api.clearSoftwareUpdate();
+                          setNotice('Cleared active phone software update rollout.');
+                        })
+                      }
+                    >
+                      Clear Rollout
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="lc-subtitle">
+                  No update pushed to paired phones yet. Devices are running baseline iOS 27.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="lc-card">
+            <h2>Compose / Push Custom Update to Phones</h2>
+            <div className="lc-form-grid">
+              <div className="lc-field">
+                <label htmlFor="upd-version">Version</label>
+                <input
+                  id="upd-version"
+                  className="lc-input"
+                  value={updVersion}
+                  onChange={(e) => setUpdVersion(e.target.value)}
+                />
+              </div>
+              <div className="lc-field">
+                <label htmlFor="upd-build">Build Number</label>
+                <input
+                  id="upd-build"
+                  className="lc-input"
+                  value={updBuild}
+                  onChange={(e) => setUpdBuild(e.target.value)}
+                />
+              </div>
+              <div className="lc-field">
+                <label htmlFor="upd-title">Update Title</label>
+                <input
+                  id="upd-title"
+                  className="lc-input"
+                  value={updTitle}
+                  onChange={(e) => setUpdTitle(e.target.value)}
+                />
+              </div>
+              <div className="lc-field">
+                <label htmlFor="upd-bundle-url">OTA Bundle HTTPS URL (Optional)</label>
+                <input
+                  id="upd-bundle-url"
+                  className="lc-input"
+                  placeholder="https://..."
+                  value={updBundleUrl}
+                  onChange={(e) => setUpdBundleUrl(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="lc-field">
+              <label htmlFor="upd-notes">Release Notes</label>
+              <input
+                id="upd-notes"
+                className="lc-input"
+                value={updNotes}
+                onChange={(e) => setUpdNotes(e.target.value)}
+              />
+            </div>
+            <div className="lc-row">
+              <button
+                type="button"
+                className="lc-btn"
+                disabled={!updVersion.trim() || !updBuild.trim() || !updTitle.trim()}
+                onClick={() =>
+                  void runAction(async () => {
+                    const releaseId = `${updVersion
+                      .trim()
+                      .toLowerCase()
+                      .replace(/[^a-z0-9.]+/g, '-')
+                      .replace(/^-|-$/g, '')}-${updBuild.trim().toLowerCase()}`;
+                    const approved = await api.approveSoftwareUpdate({
+                      releaseId,
+                      version: updVersion.trim(),
+                      buildNumber: updBuild.trim(),
+                      title: updTitle.trim(),
+                      releaseNotes: updNotes.trim(),
+                      bundleUrl: updBundleUrl.trim() ? updBundleUrl.trim() : null,
+                    });
+                    setNotice(`Pushed ${approved.version} (${approved.buildNumber}) to paired phones.`);
+                  })
+                }
+              >
+                Push Update to Phones
               </button>
             </div>
           </div>

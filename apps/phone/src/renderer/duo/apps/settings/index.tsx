@@ -161,7 +161,11 @@ function rootList(os: Os, host: SettingsHost, sw: Switches, snap: ReturnType<typ
           label: 'General',
           glyph: 'gear',
           tint: colors.grey,
-          detail: SOFTWARE,
+          detail: snap.softwareUpdate.updateAvailable ? (
+            <span {...stylex.props(styles.updateBadge)}>1</span>
+          ) : (
+            snap.softwareUpdate.installedVersion || SOFTWARE
+          ),
           page: () => <GeneralPage os={os} host={host} />
         },
         {

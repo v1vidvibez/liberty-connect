@@ -1,8 +1,14 @@
 // Settings › General, and the panes under it: About, Storage and Reset.
 
+import {
+  getActivePhoneApi,
+  setPhoneSnapshot,
+  usePhoneSnapshot
+} from '../../../lc/bridgeStore.ts'
 import type { Os, SettingsHost } from '@duo/sdk'
 import { HOST_SDK } from '@duo/sdk/compat.ts'
 import type { Store } from '@duo/sdk/store.ts'
+import { Button } from '@duo/uikit'
 import { shared, typography } from '@duo/uikit/styles.ts'
 import { Sym } from '@duo/uikit/sym.tsx'
 import { colors } from '@duo/uikit/tokens.stylex.ts'
@@ -11,12 +17,13 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { emptyStore, Glyph, Head, Hero, Link, Note, noStore, Row, Section, size } from './parts.tsx'
 import { styles } from './styles.ts'
 
-export const SOFTWARE = 'iOS 26.1'
+export const SOFTWARE = 'iOS 27'
 const MODEL = 'iPhone Duo'
 /** One colour per app in the storage bar, reused round the list. */
 const SEGMENTS = [colors.blue, colors.green, colors.orange, colors.purple, colors.teal, colors.pink]
 
 export function GeneralPage({ os, host }: { os: Os; host: SettingsHost }) {
+  const snap = usePhoneSnapshot()
   return (
     <>
       <Hero name="gear" bg={colors.grey} title="General">
@@ -29,6 +36,19 @@ export function GeneralPage({ os, host }: { os: Os; host: SettingsHost }) {
           icon={<Glyph name="iphone" bg={colors.grey} />}
           label="About"
           page={() => <AboutPage os={os} />}
+        />
+        <Link
+          title="Software Update"
+          icon={<Glyph name="reload" bg={colors.grey} />}
+          label="Software Update"
+          detail={
+            snap.softwareUpdate.updateAvailable ? (
+              <span data-testid="software-update-badge" {...stylex.props(styles.updateBadge)}>
+                1
+              </span>
+            ) : undefined
+          }
+          page={() => <SoftwareUpdatePage />}
         />
         <Link
           title="Device Storage"
@@ -54,6 +74,7 @@ export function GeneralPage({ os, host }: { os: Os; host: SettingsHost }) {
 }
 
 function AboutPage({ os }: { os: Os }) {
+  const snap = usePhoneSnapshot()
   const rows = useSyncExternalStore(
     os.store?.subscribe ?? noStore,
     os.store?.snapshot ?? emptyStore,
@@ -65,7 +86,8 @@ function AboutPage({ os }: { os: Os }) {
     <>
       <Section>
         <Row label="Name" detail={MODEL} />
-        <Row label="Version" detail={SOFTWARE} />
+        <Row label="Version" detail={snap.softwareUpdate.installedVersion || SOFTWARE} />
+        <Row label="Build" detail={snap.softwareUpdate.installedBuild || '27A100'} />
         <Row label="Model Name" detail={MODEL} />
         <Row label="Platform SDK" detail={HOST_SDK} />
       </Section>
@@ -75,7 +97,159 @@ function AboutPage({ os }: { os: Os }) {
         <Row label="Available" detail={estimate ? size(estimate.free) : 'Measuring…'} />
       </Section>
       <Note>
-        Liberty Connect companion phone. Server pairing, backups, and security options are in Server & Pairing.
+        Liberty Connect companion phone. Server pairing, backups, and security options are in Server &amp; Pairing.
+      </Note>
+    </>
+  )
+}
+
+function SoftwareUpdatePage() {
+  const snap = usePhoneSnapshot()
+  const [checking, setChecking] = useState(false)
+  const [installing, setInstalling] = useState(false)
+  const [stageText, setStageText] = useState('')
+  const [progress, setProgress] = useState(0)
+  const [error, setError] = useState('')
+
+  const upd = snap.softwareUpdate
+  const available = upd.availableUpdate
+
+  const handleCheck = async () => {
+    setChecking(true)
+    setError('')
+    try {
+      const api = getActivePhoneApi()
+      if (api) {
+        const next = await api.checkSoftwareUpdate()
+        setPhoneSnapshot(next)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to check for updates.')
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const handleInstall = async () => {
+    const api = getActivePhoneApi()
+    if (!api) return
+    setInstalling(true)
+    setError('')
+    try {
+      setStageText('Downloading Update…')
+      setProgress(25)
+      await new Promise((r) => setTimeout(r, 220))
+      setStageText('Preparing Update…')
+      setProgress(55)
+      await new Promise((r) => setTimeout(r, 220))
+      setStageText('Verifying & Installing…')
+      setProgress(85)
+      const res = await api.installSoftwareUpdate()
+      setProgress(100)
+      setPhoneSnapshot(res.snapshot)
+      if (res.requiresReload) {
+        setStageText('Restarting Phone…')
+        await new Promise((r) => setTimeout(r, 250))
+        window.location.reload()
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Software update installation failed.')
+    } finally {
+      setInstalling(false)
+    }
+  }
+
+  return (
+    <>
+      {upd.updateAvailable && available ? (
+        <Section>
+          <div data-testid="software-update-available" {...stylex.props(styles.updateCard)}>
+            <div {...stylex.props(styles.updateHeader)}>
+              <span {...stylex.props(styles.heroIcon, styles.tint(colors.blue))}>
+                <Sym name="reload" size={28} />
+              </span>
+              <div {...stylex.props(styles.updateMeta)}>
+                <div {...stylex.props(typography.title3)}>{available.version}</div>
+                <div {...stylex.props(typography.footnote, styles.updateSub)}>
+                  {available.title} · {available.sizeLabel}
+                </div>
+                <div {...stylex.props(typography.caption1, styles.updateSub)}>
+                  Build {available.buildNumber} · Approved by Host
+                </div>
+              </div>
+            </div>
+            {available.releaseNotes && (
+              <div {...stylex.props(typography.body)}>{available.releaseNotes}</div>
+            )}
+            {installing ? (
+              <div>
+                <div {...stylex.props(typography.footnote, styles.updateSub)}>{stageText}</div>
+                <div {...stylex.props(styles.updateProgressTrack)}>
+                  <div {...stylex.props(styles.updateProgressFill(progress))} />
+                </div>
+              </div>
+            ) : (
+              <Button
+                variant="filled"
+                data-testid="install-update-btn"
+                onClick={() => void handleInstall()}
+              >
+                Update Now
+              </Button>
+            )}
+          </div>
+        </Section>
+      ) : (
+        <Section>
+          <div data-testid="software-update-uptodate" {...stylex.props(styles.updateStatusCenter)}>
+            <span {...stylex.props(styles.heroIcon, styles.tint(colors.green))}>
+              <Sym name="check" size={28} />
+            </span>
+            <div {...stylex.props(typography.title3)}>{upd.installedVersion || SOFTWARE}</div>
+            <div {...stylex.props(typography.body, styles.updateSub)}>iOS is up to date</div>
+            <div {...stylex.props(typography.caption1, styles.updateSub)}>
+              Build {upd.installedBuild || '27A100'}
+              {upd.lastCheckedAt
+                ? ` · Last checked ${new Date(upd.lastCheckedAt).toLocaleTimeString()}`
+                : ''}
+            </div>
+          </div>
+        </Section>
+      )}
+
+      <Section>
+        <button
+          type="button"
+          data-testid="check-updates-btn"
+          {...stylex.props(shared.row, styles.row, styles.action, styles.centred, checking && styles.busy)}
+          disabled={checking || installing}
+          onClick={() => void handleCheck()}
+        >
+          {checking ? 'Checking for Updates…' : 'Check for Updates'}
+        </button>
+      </Section>
+
+      {error && <Note>{error}</Note>}
+
+      {upd.history.length > 0 && (
+        <>
+          <Head>Update History</Head>
+          <Section>
+            {upd.history.map((item) => (
+              <Row
+                key={item.releaseId}
+                label={item.version}
+                subtitle={`Build ${item.buildNumber}`}
+                detail={new Date(item.installedAt).toLocaleDateString()}
+              />
+            ))}
+          </Section>
+        </>
+      )}
+
+      <Note>
+        Updates published by the developer are sent to your Host first. Once your Host approves an
+        update, it appears here so you can install it directly without re-downloading an installer.
       </Note>
     </>
   )

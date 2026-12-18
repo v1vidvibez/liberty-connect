@@ -2,11 +2,13 @@ import { ErrorCode, ProtocolError } from './errors.js';
 import type { Role } from './roles.js';
 
 export const RtdbPaths = {
+  globalSoftwareUpdate: () => 'global/softwareUpdates/latest',
   role: (uid: string) => `roles/${uid}`,
   publicHostStatus: () => 'public/hostStatus',
   publicTelemetry: () => 'public/telemetry',
   publicCalibration: () => 'public/calibration',
   publicConfig: () => 'public/config',
+  publicSoftwareUpdate: () => 'public/softwareUpdate',
   publicCustomApps: () => 'public/customApps',
   customApp: (appId: string) => `public/customApps/${appId}`,
   publicDirectoryRoot: () => 'public/directory',
@@ -156,6 +158,14 @@ export class InMemoryStateStore implements StateStore {
 
     const top = segments[0]!;
     const isHost = actor.isHost && actor.role === 'owner_host';
+
+    if (top === 'global') {
+      if (segments[1] === 'softwareUpdates') {
+        if (op === 'read') return;
+        if (isHost) return;
+      }
+      throw new ProtocolError(ErrorCode.E_FORBIDDEN, 'Not authorized for global path.');
+    }
 
     if (top === 'roles') {
       const targetUid = segments[1];

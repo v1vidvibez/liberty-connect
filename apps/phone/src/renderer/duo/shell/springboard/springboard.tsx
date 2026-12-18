@@ -25,16 +25,25 @@ import {
   weight
 } from '@duo/uikit/tokens.stylex.ts'
 import * as stylex from '@stylexjs/stylex'
-import { type PointerEvent as ReactPointerEvent, useEffect, useReducer, useRef, useState } from 'react'
+import { type PointerEvent as ReactPointerEvent, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { byName } from '../apps.ts'
-import { addDisplay, type Display, device, lockState, unlockAll } from '../device.ts'
+import {
+  addDisplay,
+  type Display,
+  device,
+  getPasscodeOpen,
+  lockState,
+  setPasscodeOpen,
+  subscribePasscodeOpen,
+  unlockAll
+} from '../device.ts'
 import type { Posted } from '../runtime/notifications.ts'
-import { getActivePhoneApi } from '../../../lc/bridgeStore.ts'
+import { getActivePhoneApi, getPhoneSnapshot } from '../../../lc/bridgeStore.ts'
 import { LCAPP_SANDBOX_ATTR, type PublishedCustomApp } from '@liberty-connect/protocol'
 import { ControlCenter } from './control-center.tsx'
 import { settle, swipe } from './gestures.ts'
-import { type Drop, HomeBar, HomeBars } from './home-bar.tsx'
+import { type Drop, HomeBar, HomeBars, SwitcherButton } from './home-bar.tsx'
 import { HomeScreen } from './home-screen.tsx'
 import { type Layer, type LayerEvent, type Lock, type LockEvent, nextLayer, nextLock } from './layer.ts'
 import { LockScreen } from './lock-screen.tsx'
@@ -97,6 +106,7 @@ export function SpringBoard({ w, hgt, boot, arg, shots }: SpringBoardProps) {
   const poff = base.kind === 'power'
   const locked = lockPhase === 'locked'
   const lockOn = lockPhase !== 'unlocked'
+  const passcodeOpen = useSyncExternalStore(subscribePasscodeOpen, getPasscodeOpen)
   const ccScrim = useRef<HTMLDivElement>(null)
   const ccPanel = useRef<HTMLDivElement>(null)
   // Brightness is a preference: `os.bright` keeps it for the next visit. Each
@@ -171,8 +181,13 @@ export function SpringBoard({ w, hgt, boot, arg, shots }: SpringBoardProps) {
     })
   }
 
-  /** A notification tap: the device unlocks, the app opens with the deep link. */
+  /** A notification tap: if PIN-locked, prompt for passcode; otherwise unlock and launch. */
   const openNotice = (n: Posted) => {
+    const snap = getPhoneSnapshot()
+    if (snap.hasPin && !snap.unlocked && lockOn) {
+      setPasscodeOpen(true)
+      return
+    }
     unlockAll()
     launch(n.app, n.arg)
   }
@@ -205,13 +220,17 @@ export function SpringBoard({ w, hgt, boot, arg, shots }: SpringBoardProps) {
   /** Nothing on the glass but apps parked behind it: a swipe up from the bottom finds them. */
   const parked = scenes.some((e) => e.phase === 'parked')
   const rise = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
     const d = disp.current!
     const s = d.clientWidth / d.getBoundingClientRect().width
+    const x0 = e.clientX
     const y0 = e.clientY
+    let dx = 0
     let dy = 0
     let v = 0
     let t = e.timeStamp
     const move = (m: PointerEvent) => {
+      dx = (m.clientX - x0) * s
       const ny = (y0 - m.clientY) * s
       v = (ny - dy) / Math.max(1, m.timeStamp - t)
       t = m.timeStamp
@@ -221,8 +240,8 @@ export function SpringBoard({ w, hgt, boot, arg, shots }: SpringBoardProps) {
       removeEventListener('pointermove', move)
       removeEventListener('pointerup', up)
       removeEventListener('pointercancel', up)
-      // swipe()'s commit rule: a third of the way or a flick.
-      if (dy > 49 || v > 0.6) emit('open-switcher')
+      // Open switcher on click, upward swipe, or flick.
+      if (dy > 32 || v > 0.45 || Math.hypot(dx, dy) < 18) emit('open-switcher')
     }
     addEventListener('pointermove', move)
     addEventListener('pointerup', up)
@@ -321,6 +340,7 @@ export function SpringBoard({ w, hgt, boot, arg, shots }: SpringBoardProps) {
           light={lit && !cc}
           covered={!!topRight && !railed}
           cc={cc}
+          passcode={lockOn && passcodeOpen}
           open={locked || asleep ? undefined : launch}
         />
 
@@ -350,7 +370,20 @@ export function SpringBoard({ w, hgt, boot, arg, shots }: SpringBoardProps) {
         {switcher && <Switcher ctl={ctl} onClose={() => emit('close')} />}
         {/* Under the switcher's cards, the bar is the way back to the last app: a tap on it. */}
         {switcher && <HomeBar onPointerDown={() => emit('close')} />}
-        {!switcher && !cur.length && !locked && !cc && parked && <HomeBar faint onPointerDown={rise} />}
+        {!switcher && !cur.length && !locked && !cc && parked && (
+          <>
+            <HomeBar
+              faint
+              title="Click or swipe up for App Switcher"
+              onPointerDown={rise}
+              onContextMenu={(ev) => {
+                ev.preventDefault()
+                emit('open-switcher')
+              }}
+            />
+            <SwitcherButton onClick={() => emit('open-switcher')} />
+          </>
+        )}
         {two && !switcher && (
           <div data-divider {...stylex.props(styles.divider, styles.dividerAt(split * 100))} onPointerDown={divide} />
         )}
@@ -361,14 +394,57 @@ export function SpringBoard({ w, hgt, boot, arg, shots }: SpringBoardProps) {
             ref={lockEl}
             wide={wide}
             hidden={cur.length > 0}
-            // This display plays out the animations the finger scrubbed; the other
-            // one just drops its lock screen.
+            passcodeOpen={passcodeOpen}
+            onCancelPin={() => setPasscodeOpen(false)}
             onSwipe={(e) =>
               swipe(e.nativeEvent, lift(e.currentTarget), (anims) => {
                 unlock(anims)
                 unlockAll()
               })
             }
+            onSwipeToPin={(e, contentEl) => {
+              const targetEl = e.target instanceof Element ? e.target : null
+              const onBar = Boolean(targetEl?.closest('[data-homebar]'))
+              const startX = e.clientX
+              const startY = e.clientY
+              let moved = 0
+              const track = (m: PointerEvent) => {
+                moved = Math.max(moved, Math.hypot(m.clientX - startX, m.clientY - startY))
+              }
+              const done = () => {
+                removeEventListener('pointermove', track)
+                removeEventListener('pointerup', done)
+                removeEventListener('pointercancel', done)
+              }
+              addEventListener('pointermove', track)
+              addEventListener('pointerup', done)
+              addEventListener('pointercancel', done)
+              const anim = contentEl.animate(
+                [
+                  { transform: 'none', opacity: 1, filter: 'blur(0)' },
+                  { transform: 'translateY(-44px) scale(0.94)', opacity: 0, filter: 'blur(8px)' }
+                ],
+                { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+              )
+              swipe(e.nativeEvent, [anim], (anims) => {
+                if (onBar && moved < 8) {
+                  for (const a of anims) a.cancel()
+                  setPasscodeOpen(true)
+                  return
+                }
+                settle(anims, () => setPasscodeOpen(true))
+              })
+              if (onBar) {
+                const tapOpen = () => {
+                  removeEventListener('pointerup', tapOpen)
+                  if (moved < 8) {
+                    anim.cancel()
+                    setPasscodeOpen(true)
+                  }
+                }
+                addEventListener('pointerup', tapOpen)
+              }
+            }}
             onUnlock={() => {
               unlock()
               unlockAll()

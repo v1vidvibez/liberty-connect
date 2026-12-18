@@ -5,6 +5,17 @@ import { stylexVite } from './vite-stylex';
 
 const duoRoot = path.resolve(__dirname, 'src/renderer/duo');
 
+const devRelaxCspPlugin = {
+  name: 'lc-dev-relax-csp',
+  apply: 'serve' as const,
+  transformIndexHtml(html: string) {
+    return html.replace(
+      /content="[^"]*script-src 'self'[^"]*"/,
+      `content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; frame-src 'self' data: blob: lcapp:; connect-src 'self' data: blob: ws://localhost:* http://localhost:*; font-src 'self' data:; object-src 'none'; base-uri 'none'"`,
+    );
+  },
+};
+
 export default defineConfig({
   main: {
     plugins: [
@@ -36,8 +47,9 @@ export default defineConfig({
     },
   },
   renderer: {
+    server: { port: 5174 },
     publicDir: path.resolve(__dirname, 'src/renderer/public'),
-    plugins: [stylexVite(), react()],
+    plugins: [devRelaxCspPlugin, stylexVite(), react()],
     resolve: {
       alias: {
         '@liberty-connect/protocol': path.resolve(__dirname, '../../packages/protocol/src/index.ts'),

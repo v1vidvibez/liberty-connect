@@ -26,6 +26,13 @@ const DIR: Record<Button, { push: THREE.Vector3; along: THREE.Vector3 }> = {
   up: { push: IN.y, along: new THREE.Vector3(1, 0, 0) },
   down: { push: IN.y, along: new THREE.Vector3(1, 0, 0) }
 }
+// When folded, shift button caps and hitboxes onto the front-aligned rim so they stay visible and clickable.
+const OUT: Record<Button, THREE.Vector3> = {
+  side: new THREE.Vector3(0.055, 0, 0.65),
+  camera: new THREE.Vector3(0.055, 0, 0.65),
+  up: new THREE.Vector3(0, 0.045, 0.65),
+  down: new THREE.Vector3(0, 0.045, 0.65)
+}
 const KEYS: Record<string, Button> = { l: 'side', c: 'camera', ArrowUp: 'up', ArrowDown: 'down' }
 // A real cap travels a quarter millimetre. Twice that, or it does not read from
 // 40 cm away; the body rocking under the finger carries the rest.
@@ -198,13 +205,18 @@ export function buttons(body: THREE.Group, camera: THREE.Camera, canvas: HTMLEle
   })
 
   return {
-    /** Advances the springs; `dt` in seconds. */
-    tick(dt: number) {
+    /** Advances the springs; `dt` in seconds. `foldAmount` in [0, 1] keeps buttons proud when folded. */
+    tick(dt: number, foldAmount = 0) {
+      const f = Math.max(0, Math.min(1, foldAmount))
       for (const name of Object.keys(parts) as Button[]) {
         const part = parts[name]
+        const shift = OUT[name]
         part.spring.step(dt)
-        for (const m of part.meshes) m.position.copy(part.spring.x).multiplyScalar(TRAVEL)
-        part.hit.position.copy(part.centre).addScaledVector(part.spring.x, TRAVEL)
+        const ox = part.spring.x.x * TRAVEL + shift.x * f
+        const oy = part.spring.x.y * TRAVEL + shift.y * f
+        const oz = part.spring.x.z * TRAVEL + shift.z * f
+        for (const m of part.meshes) m.position.set(ox, oy, oz)
+        part.hit.position.set(part.centre.x + ox, part.centre.y + oy, part.centre.z + oz)
       }
       shove.step(dt)
       rock.step(dt)

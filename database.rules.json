@@ -2,6 +2,12 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "global": {
+      "softwareUpdates": {
+        ".read": "auth != null",
+        ".write": false
+      }
+    },
     "servers": {
       "$serverId": {
         "roles": {
@@ -23,6 +29,9 @@
             ".write": "auth != null && root.child('servers').child($serverId).child('roles').child(auth.uid).child('isHost').val() == true"
           },
           "config": {
+            ".write": "auth != null && root.child('servers').child($serverId).child('roles').child(auth.uid).child('isHost').val() == true"
+          },
+          "softwareUpdate": {
             ".write": "auth != null && root.child('servers').child($serverId).child('roles').child(auth.uid).child('isHost').val() == true"
           },
           "customApps": {

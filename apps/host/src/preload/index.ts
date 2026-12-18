@@ -47,5 +47,9 @@ contextBridge.exposeInMainWorld('libertyConnect', {
     publishCustomApp: (html: string) => ipcRenderer.invoke('lc:host:publishCustomApp', html),
     removeCustomApp: (appId: string) => ipcRenderer.invoke('lc:host:removeCustomApp', appId),
     resetCalibration: () => ipcRenderer.invoke('lc:host:resetCalibration'),
+    approveSoftwareUpdate: (override?: unknown) =>
+      ipcRenderer.invoke('lc:host:approveSoftwareUpdate', override),
+    importUpdateManifest: () => ipcRenderer.invoke('lc:host:importUpdateManifest'),
+    clearSoftwareUpdate: () => ipcRenderer.invoke('lc:host:clearSoftwareUpdate'),
   },
 });
